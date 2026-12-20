@@ -4,7 +4,7 @@
 // reuse files for 10 minutes, which otherwise hands out an old copy (or a
 // mix of old and new files) right after a deploy. Unchanged files come back
 // as a quick "not modified" and aren't downloaded again.
-const VERSION = 'knightvision-v31';
+const VERSION = 'knightvision-v32';
 
 const CORE = [
   './',
@@ -16,6 +16,7 @@ const CORE = [
   'icons/icon-192.png',
   'icons/apple-touch-icon.png',
   'src/main.js',
+  'src/device.js',
   'src/config.js',
   'src/engine.js',
   'src/game.js',

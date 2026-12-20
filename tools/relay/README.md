@@ -20,7 +20,7 @@ The sharing option only appears in the app once `SHARING.relayUrl` in [src/confi
   - case data up to 100 KB.
 - **Rate:** at most 300 cases per hour per IP for each Worker instance, or tighter with the optional rate-limit binding.
 
-It doesn't store IP addresses. Each case carries only what the app puts in `case.json`: a random contributor ID, the phone and browser type, and the camera measurements. A player can find their ID under *Help improve KnightVision* and quote it to have their photos deleted:
+It doesn't store IP addresses. Each case carries only what the app puts in `case.json`: a random contributor ID, the phone and browser type, the screen and camera resolution, how the app has been running, and the camera measurements. A player can find their ID under *Help improve KnightVision* and quote it to have their photos deleted:
 
 ```bash
 grep -l '"contributor": "<id>"' tuning-data/cases/*/*/case.json

@@ -4,6 +4,7 @@ import { test, assert, eq } from './harness.js';
 import { TuningRecorder } from '../src/tuning.js';
 import { makeZip } from '../src/zip.js';
 import { SimulatedBoard } from '../src/sources/simulator.js';
+import { deviceInfo } from '../src/device.js';
 
 async function fresh(opts = {}) {
   const t = new TuningRecorder({ dbName: `kv-tuning-test-${Math.random()}`, ...opts });
@@ -47,6 +48,31 @@ test('an unsure move is saved with cropped photos, small enough, and its outcome
   assert(c.before.size < 120000 && c.after.size < 120000, `photos too big: ${c.before.size}, ${c.after.size}`);
   assert(c.meta.photos.after.width <= 720, 'cropped to at most 720 px wide');
   assert(Object.keys(c.meta.detector.change).length === 64, 'per-square change saved');
+});
+
+test("a case says how the device and the classifier have been doing", async () => {
+  const t = await fresh();
+  const { sim, corners } = setup();
+  // A camera stand-in, so there's a video track to describe.
+  const stream = sim.canvas.captureStream(10);
+  const device = deviceInfo(stream);
+  const classifier = { runtime: 'worker', runs: 3, failures: 1, restarts: 1, lastRunMs: 240, lastOkSecondsAgo: 2, lastError: { stage: 'run (worker)', error: 'RuntimeError: Aborted()', secondsAgo: 30 } };
+  const id = await t.record('board', { source: sim, corners, rotation: sim.trueRotation(), fen: 'start', noAfter: true, device, classifier });
+  const [c] = await t.all();
+  eq(c.meta.id, id);
+  eq(c.meta.classifier.lastError.stage, 'run (worker)');
+  const d = c.meta.device;
+  assert(d.page.openSeconds >= 0 && d.page.loadsInTab >= 1, 'page');
+  assert(['navigate', 'reload', 'back_forward'].includes(d.page.loadedBy), `loaded by ${d.page.loadedBy}`);
+  assert(Number.isInteger(d.page.timesHidden), 'times hidden');
+  eq(d.display.app, 'browser');
+  assert(d.display.window[0] > 0 && d.display.screen[0] > 0 && d.display.pixelRatio > 0, 'display');
+  assert(d.cores > 0, 'cores');
+  eq([d.camera.width, d.camera.height], [sim.canvas.width, sim.canvas.height]);
+  stream.getTracks().forEach((tr) => tr.stop());
+  // Without a camera, there's nothing to say about one.
+  eq(deviceInfo(null).camera, null);
+  assert(JSON.stringify(c.meta).length < 100_000, 'well under the relay limit');
 });
 
 test('nothing is saved unless the player shares or keeps photos', async () => {

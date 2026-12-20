@@ -147,7 +147,7 @@ export class TuningRecorder extends EventTarget {
   /**
    * Save a case. ctx: { source, corners, rotation, detail, candidates, fen,
    * phase, opponent, cameraLabel, before?, after?, noAfter?, probs?,
-   * explanation?, selfCheck?, classifier?, looks? }. before / after: a reference ({ snap }) or a board photo;
+   * explanation?, selfCheck?, classifier?, device?, looks? }. before / after: a reference ({ snap }) or a board photo;
    * by default the current reference and a photo taken now.
    */
   async record(kind, ctx) {
@@ -204,6 +204,7 @@ export class TuningRecorder extends EventTarget {
       model: probsBySquare(ctx.probs), // the square classifier's view of the after photo (the before photo for 'selfcheck')
       selfCheck: ctx.selfCheck || null, // for 'selfcheck': { ok, unclear, misread } on the starting position
       classifier: ctx.classifier || null, // the square classifier's health: { runtime, runs, failures, restarts, lastRunMs, lastOkSecondsAgo, lastError: { stage, error, secondsAgo } }
+      device: ctx.device || null, // the device and how the app has been running on it (see device.js): page, display, cores, memoryGB, heapMB, camera
       looks: ctx.looks || null, // for 'entered': { recent: the camera's last few still boards, tracker: what it was doing } when the move was put in by hand
       photoTiming: 'judged', // photos are the frames the move was read from
       config: { VISION, MATCH },

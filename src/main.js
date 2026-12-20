@@ -20,6 +20,7 @@ import { Viewport } from './ui/viewport.js';
 import { BoardView } from './ui/boardView.js';
 import { SquareModel } from './vision/squareModel.js';
 import { captureBoard } from './vision/boardPhoto.js';
+import { deviceInfo } from './device.js';
 import { checkPosition, describeCheck } from './vision/boardFit.js';
 import { RoomLink, relayTransport, createRoom, joinRoom, normalCode, showCode, joinLink, codeFromHash } from './online.js';
 
@@ -1080,6 +1081,7 @@ function tuningContext(extra) {
     phase: app.game?.phase,
     opponent: app.game?.opponent,
     classifier: app.source?.kind === 'camera' && MODEL.enabled ? app.model.status() : null,
+    device: deviceInfo(app.source?.stream),
     ...extra,
   };
 }

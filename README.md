@@ -128,8 +128,11 @@ developer's private repo. A case is:
   corners);
 - what the move really was (the one tapped, entered, or played next);
 - a random photo ID (shown in the app) instead of any name, so a player's
-  photos can be grouped, or deleted if they ask; and the phone and browser
-  type.
+  photos can be grouped, or deleted if they ask; the phone and browser
+  type; and, to spot devices running short of memory, the screen and camera
+  resolution, the number of processor cores, and how the app has been
+  running (how long the page has been open, whether it reloaded, how the
+  square classifier has been doing).
 
 Cases wait on the phone until they're complete (at most 40, 6 MB, oldest
 dropped first), then upload and are deleted from the phone. Each becomes
