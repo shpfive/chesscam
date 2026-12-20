@@ -4,7 +4,7 @@
 // reuse files for 10 minutes, which otherwise hands out an old copy (or a
 // mix of old and new files) right after a deploy. Unchanged files come back
 // as a quick "not modified" and aren't downloaded again.
-const VERSION = 'knightvision-v30';
+const VERSION = 'knightvision-v31';
 
 const CORE = [
   './',
@@ -38,6 +38,7 @@ const CORE = [
   'src/vision/boardFit.js',
   'src/vision/boardPhoto.js',
   'src/vision/squareModel.js',
+  'src/vision/squareWorker.js',
   'models/squares.onnx',
   'vendor/onnxruntime-web/ort.wasm.min.mjs',
   'vendor/onnxruntime-web/ort-wasm-simd-threaded.mjs',

@@ -28,10 +28,16 @@
     import './tuning.test.js';
     import './realCases.test.js';
     import './boardFit.test.js';
+    import './squareModel.test.js';
     import './relay.test.js';
     import './online.test.js';
     const s = await run(document.getElementById('results'));
     document.getElementById('summary').textContent = `${s.passed} passed, ${s.failed} failed`;
+    // ?report: also send the result to the test server's log (for running
+    // the tests in another browser, e.g. Safari, from a script).
+    if (new URLSearchParams(location.search).has('report')) {
+      fetch(`/__report?${encodeURIComponent(JSON.stringify({ ua: navigator.userAgent, ...s }))}`).catch(() => {});
+    }
   </script>
 </body>
 </html>

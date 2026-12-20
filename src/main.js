@@ -975,18 +975,35 @@ function setReference(features, photo = null) {
 
 /**
  * Photograph the still board and run the square classifier on it, when the
- * camera is in use and the model is loaded. Returns { photo, probs } or null.
+ * camera is in use and the model is loaded. Returns { photo, probs }, or null
+ * and app.readProblem says why: 'off', 'not loaded', 'no photo' or 'failed'
+ * (app.model.status() has the error).
  */
 async function readSquares() {
-  if (!MODEL.enabled || app.source?.kind !== 'camera' || !app.model.ready) return null;
-  const photo = captureBoard(app.source, viewport.corners);
-  if (!photo) return null;
+  const none = (why) => {
+    app.readProblem = why;
+    return null;
+  };
+  app.readProblem = null;
+  if (!MODEL.enabled || app.source?.kind !== 'camera') return none('off');
+  if (!app.model.ready) {
+    // Still loading, or it failed to: this tries again (not too often).
+    app.model.load();
+    return none('not loaded');
+  }
+  let photo;
+  try {
+    photo = captureBoard(app.source, viewport.corners);
+  } catch (err) {
+    app.model.noteFailure('photo', err);
+    return none('failed');
+  }
+  if (!photo) return none('no photo');
   try {
     const probs = await app.model.classify(photo, app.rotation);
-    return probs ? { photo, probs } : null;
-  } catch (err) {
-    console.warn('Square classifier failed', err);
-    return null;
+    return probs ? { photo, probs } : none('not loaded');
+  } catch {
+    return none('failed'); // (already noted, and the classifier restarted if it could)
   }
 }
 
@@ -1062,13 +1079,14 @@ function tuningContext(extra) {
     rotation: app.rotation,
     phase: app.game?.phase,
     opponent: app.game?.opponent,
+    classifier: app.source?.kind === 'camera' && MODEL.enabled ? app.model.status() : null,
     ...extra,
   };
 }
 
 /** Remember what the camera made of a still board (kept with 'entered' photos). */
-function noteLook(detail, status, read = false) {
-  app.looks.push({ at: Date.now(), status, read, idle: !!detail.idle, maxChange: Math.round(detail.maxChange * 100) / 100, changedCount: detail.changedCount, attempt: detail.attempt });
+function noteLook(detail, status, read = false, why = null) {
+  app.looks.push({ at: Date.now(), status, read, ...(why ? { why } : {}), idle: !!detail.idle, maxChange: Math.round(detail.maxChange * 100) / 100, changedCount: detail.changedCount, attempt: detail.attempt });
   if (app.looks.length > 6) app.looks.shift();
 }
 
@@ -1123,7 +1141,8 @@ async function handleSettled(detail) {
     const change = cellsToSquares(detail.change, app.rotation);
     // Something changed (and not a hand over half the board): see what's on
     // each square.
-    const seen = detail.maxChange >= 0.5 && detail.changedCount <= VISION.maxChangedSquares ? await readSquares() : null;
+    const wantRead = detail.maxChange >= 0.5 && detail.changedCount <= VISION.maxChangedSquares;
+    const seen = wantRead ? await readSquares() : null;
     app.lastPhoto = seen?.photo || null;
     app.lastProbs = seen?.probs || null;
     const res = await app.game.onBoardSettled({
@@ -1136,7 +1155,7 @@ async function handleSettled(detail) {
       final: !(detail.attempt < MATCH.retries),
       probs: seen?.probs || null,
     });
-    noteLook(detail, res.status, !!seen);
+    noteLook(detail, res.status, !!seen, wantRead && !seen ? app.readProblem : null);
     if (res.accepted) {
       // When sharing, the board before this move is now
       // known to be right: keep its photo as training data.

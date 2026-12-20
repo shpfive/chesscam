@@ -212,7 +212,9 @@ never needs to tell a knight from a bishop:
    A small network (MobileNetV3-small, 6 MB, trained on real games with
    `tools/train/`) says for each square how likely it is to be empty, white
    or black; it runs in the browser with ONNX Runtime Web in about a quarter
-   of a second. Every legal move leaves a different pattern of empty / white
+   of a second, in a worker: if the runtime breaks (it once stopped for good
+   on an iPad mid-game), a fresh worker starts and reads the board again,
+   and shared photos record how the network has been doing. Every legal move leaves a different pattern of empty / white
    / black, so the move whose pattern fits best wins if it clearly beats the
    next (by a factor of about 7). This is what tells a capture from the
    reverse capture (Qb3xb8 and ...Rb8xb3 change the same squares), and
@@ -258,7 +260,7 @@ src/tuning.js, src/zip.js  board photos: saving, sharing (relay) and zipping
 src/sources/camera.js      phone camera
 src/sources/simulator.js   pretend camera for testing without a board
 src/vision/                board finding, geometry, sampling, change detection, move matching,
-                           square classifier (squareModel.js, boardFit.js, boardPhoto.js)
+                           square classifier (squareModel.js, squareWorker.js, boardFit.js, boardPhoto.js)
 models/squares.onnx        the square classifier (from tools/train/)
 tools/train/               training the square classifier on tuning photos
 tools/relay/               the relay (a Cloudflare Worker): shared photos, and online games (room.js)
