@@ -159,7 +159,10 @@ export const MODEL = {
 // app posts each case to a small relay (tools/relay/), which holds the
 // storage credentials. Empty: sharing isn't offered.
 export const SHARING = {
-  relayUrl: 'https://knightvision-relay.sam272.workers.dev',
+  // This fork: the original's relay only accepts the original site, so there
+  // is none here, and sharing photos and online games aren't offered. To have
+  // them, set up your own (tools/relay/) and put its address here.
+  relayUrl: '',
 };
 
 // Online games (online.js): the same relay passes the moves between the two

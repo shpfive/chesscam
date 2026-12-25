@@ -10,6 +10,7 @@
 // the phone locks or the page reloads.
 
 import { ONLINE } from './config.js';
+import { L } from './i18n.js';
 
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 
@@ -49,7 +50,7 @@ export function relayTransport(base = ONLINE.relayUrl) {
       try {
         res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       } catch {
-        throw Object.assign(new Error("Couldn't reach the game server. Check the phone is online and try again."), { status: 0 });
+        throw Object.assign(new Error(L("Couldn't reach the game server. Check the phone is online and try again.", 'Der Spielserver ist nicht erreichbar. Prüfe die Internetverbindung und versuche es noch einmal.')), { status: 0 });
       }
       let data = {};
       try {
@@ -57,7 +58,7 @@ export function relayTransport(base = ONLINE.relayUrl) {
       } catch {
         // no JSON: the status says enough
       }
-      if (!res.ok) throw Object.assign(new Error(data.error || `The game server said ${res.status}.`), { status: res.status });
+      if (!res.ok) throw Object.assign(new Error(data.error || L(`The game server said ${res.status}.`, `Der Spielserver meldet Fehler ${res.status}.`)), { status: res.status });
       return data;
     },
     open: (path) => new WebSocket(base.replace(/^http/, 'ws') + path),
@@ -148,7 +149,7 @@ export class RoomLink extends EventTarget {
     clearInterval(this.pingTimer);
     this.setConnected(false);
     if (this.closed) return;
-    if (code === 4004) return this.lost("This online game has ended on the server (games are kept for a day after the last move).");
+    if (code === 4004) return this.lost(L("This online game has ended on the server (games are kept for a day after the last move).", 'Diese Online-Partie wurde auf dem Server beendet (Partien bleiben nach dem letzten Zug einen Tag gespeichert).'));
     this.failures += 1;
     // Repeated failures to connect: is the game (or this seat) still there?
     if (this.failures === 3) this.checkSeat();
@@ -163,8 +164,8 @@ export class RoomLink extends EventTarget {
     try {
       await joinRoom(this.transport, this.code, { seat: this.seat });
     } catch (err) {
-      if (err.status === 404) this.lost("This online game isn't on the server any more (games are kept for a day after the last move).");
-      else if (err.status === 409) this.lost('This phone is no longer a player in this game.');
+      if (err.status === 404) this.lost(L("This online game isn't on the server any more (games are kept for a day after the last move).", 'Diese Online-Partie ist nicht mehr auf dem Server (Partien bleiben nach dem letzten Zug einen Tag gespeichert).'));
+      else if (err.status === 409) this.lost(L('This phone is no longer a player in this game.', 'Dieses Handy spielt in dieser Partie nicht mehr mit.'));
     }
   }
 

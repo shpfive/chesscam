@@ -3,21 +3,22 @@
 // player if the engine can't load, so a game can always continue.
 
 import { Chess } from '../vendor/chessjs/chess.js';
+import { L } from './i18n.js';
 
 const ENGINE_URL = new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url);
 
 // Strength levels. "Skill Level" makes Stockfish deliberately pick weaker
 // moves; depth / movetime limit how far it looks.
 export const LEVELS = [
-  { label: 'Beginner', skill: 0, depth: 1 },
-  { label: 'Novice', skill: 1, depth: 2 },
-  { label: 'Casual', skill: 3, depth: 4 },
-  { label: 'Casual+', skill: 5, depth: 6 },
-  { label: 'Club', skill: 8, depth: 8 },
-  { label: 'Club+', skill: 11, movetime: 500 },
-  { label: 'Strong', skill: 14, movetime: 800 },
-  { label: 'Expert', skill: 17, movetime: 1000 },
-  { label: 'Master', skill: 20, movetime: 1500 },
+  { label: L('Beginner', 'Anfänger'), skill: 0, depth: 1 },
+  { label: L('Novice', 'Einsteiger'), skill: 1, depth: 2 },
+  { label: L('Casual', 'Gelegenheitsspieler'), skill: 3, depth: 4 },
+  { label: L('Casual+', 'Gelegenheitsspieler+'), skill: 5, depth: 6 },
+  { label: L('Club', 'Vereinsspieler'), skill: 8, depth: 8 },
+  { label: L('Club+', 'Vereinsspieler+'), skill: 11, movetime: 500 },
+  { label: L('Strong', 'Stark'), skill: 14, movetime: 800 },
+  { label: L('Expert', 'Experte'), skill: 17, movetime: 1000 },
+  { label: L('Master', 'Meister'), skill: 20, movetime: 1500 },
   { label: 'Maximum', skill: 20, movetime: 3000 },
 ];
 

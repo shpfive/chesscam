@@ -3,6 +3,7 @@
 
 import { placementFromFen } from '../vision/matcher.js';
 import { SQUARES } from '../vision/geometry.js';
+import { L, deName } from '../i18n.js';
 
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const NAME = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
@@ -73,7 +74,7 @@ export class BoardView {
         cell.dataset.piece = p;
         cell.firstChild.innerHTML = p ? `<span class="pc ${white ? 'w' : 'b'}">${glyph}</span>` : '';
       }
-      cell.setAttribute('aria-label', p ? `${sq} ${white ? 'white' : 'black'} ${NAME[p.toLowerCase()]}` : sq);
+      cell.setAttribute('aria-label', p ? L(`${sq} ${white ? 'white' : 'black'} ${NAME[p.toLowerCase()]}`, `${sq} ${deName(p.toLowerCase())} ${white ? 'Weiß' : 'Schwarz'}`) : sq);
       cell.classList.toggle('last', !!lastMove && (lastMove.from === sq || lastMove.to === sq));
       cell.classList.toggle('pending', !!pending && (pending.from === sq || pending.to === sq));
       cell.classList.toggle('selected', selected === sq);

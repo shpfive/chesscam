@@ -1,6 +1,8 @@
 // Turning moves into words, and saying them out loud with the browser's
 // built-in speech synthesis (works offline on iPhone and Android).
 
+import { L, DE, LANG, deName, deTheObj } from './i18n.js';
+
 const PIECE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -23,6 +25,7 @@ function isFlag(move, flag, method) {
  * Returns { spoken, text }.
  */
 export function describeMove(move, { instructions = false } = {}) {
+  if (DE) return describeMoveDe(move, instructions);
   const rank = move.from[1];
   if (isFlag(move, 'k', 'isKingsideCastle') || isFlag(move, 'q', 'isQueensideCastle')) {
     const king = isFlag(move, 'k', 'isKingsideCastle');
@@ -56,28 +59,60 @@ export function describeMove(move, { instructions = false } = {}) {
   return { spoken, text };
 }
 
+/** describeMove in German: "Springer von G 1 nach F 3." */
+function describeMoveDe(move, instructions) {
+  const rank = move.from[1];
+  const end = move.san.includes('#') ? ', schachmatt' : move.san.includes('+') ? ', Schach' : '';
+  const king = isFlag(move, 'k', 'isKingsideCastle');
+  if (king || isFlag(move, 'q', 'isQueensideCastle')) {
+    const name = king ? 'Kurze Rochade' : 'Lange Rochade';
+    const rookFrom = (king ? 'h' : 'a') + rank;
+    const rookTo = (king ? 'f' : 'd') + rank;
+    let spoken = `${name}${end}.`;
+    if (instructions) spoken += ` König nach ${spokenSquare(move.to)}, Turm von ${spokenSquare(rookFrom)} nach ${spokenSquare(rookTo)}.`;
+    return { spoken, text: `${name} (K ${move.from}→${move.to}, T ${rookFrom}→${rookTo})` };
+  }
+  const piece = deName(move.piece);
+  let spoken = `${piece} von ${spokenSquare(move.from)} ${move.captured ? `schlägt ${deTheObj(move.captured)} auf` : 'nach'} ${spokenSquare(move.to)}`;
+  let text = `${piece} ${move.from} ${move.captured ? '×' : '→'} ${move.to}`;
+  if (isFlag(move, 'e', 'isEnPassant')) {
+    spoken += ', en passant';
+    text += ' e. p.';
+    if (instructions) spoken += `. Nimm den Bauern auf ${spokenSquare(move.to[0] + move.from[1])} vom Brett`;
+  }
+  if (move.promotion) {
+    spoken += ` und wird ${move.promotion === 'q' ? 'zur' : 'zum'} ${deName(move.promotion)}`;
+    text += ` = ${deName(move.promotion)}`;
+  }
+  spoken += `${end}.`;
+  if (move.san.includes('#')) text += ' – schachmatt';
+  else if (move.san.includes('+')) text += ' – Schach';
+  return { spoken, text };
+}
+
 // iOS and macOS ship joke voices and old formant voices that sound robotic;
 // never pick these by default.
 const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
 // Natural-sounding voices worth preferring when present.
-const GOOD = /^(ava|zoe|allison|samantha|susan|tom|evan|nathan|noelle|joelle|serena|daniel|kate|karen|moira|tessa|fiona|oliver|jamie|arthur|martha|stephanie|matilda|lee|aaron|nicky|google)/i;
+const GOOD = /^(ava|zoe|allison|samantha|susan|tom|evan|nathan|noelle|joelle|serena|daniel|kate|karen|moira|tessa|fiona|oliver|jamie|arthur|martha|stephanie|matilda|lee|aaron|nicky|google|anna|petra|markus|viktor|yannick|helena|martin|katja|conrad|amala|seraphina|florian)/i;
 
 // The accent spoken by default: a British voice comes first when the device
 // has one (the best-sounding of them), whatever the phone's own language.
 // Without one, the most natural English voice is used.
-export const VOICE_LANG = 'en-GB';
+// In German, German voices are used instead.
+export const VOICE_LANG = L('en-GB', 'de-DE');
 
 /** Is this voice in the default accent (en-GB, or en_GB on Android)? */
 export const inVoiceLang = (v, lang = VOICE_LANG) => (v?.lang || '').replace('_', '-').toLowerCase() === lang.toLowerCase();
 
 /** How good a voice is likely to sound: higher is better, below 0 is a joke voice. */
 export function voiceScore(v) {
-  if (!v?.lang?.toLowerCase().startsWith('en')) return -100;
+  if (!v?.lang?.toLowerCase().startsWith(LANG)) return -100;
   const id = `${v.voiceURI || ''} ${v.name || ''}`.toLowerCase();
   let s = 0;
   if (NOVELTY.test(v.name || '')) s -= 50;
   if (/premium/.test(id)) s += 30;
-  else if (/enhanced|neural|natural/.test(id)) s += 20;
+  else if (/enhanced|erweitert|neural|natural/.test(id)) s += 20;
   else if (/compact|eloquence/.test(id)) s -= 5;
   if (GOOD.test(v.name || '')) s += 10;
   if (v.default) s += 2;
@@ -85,7 +120,7 @@ export function voiceScore(v) {
   return s;
 }
 
-/** English voices, those in `lang` first, each best first, leaving out joke voices (unless that's all there is). */
+/** Voices in the app's language, those in `lang` first, each best first, leaving out joke voices (unless that's all there is). */
 export function rankVoices(voices, lang = VOICE_LANG) {
   const ranked = voices
     .map((v) => ({ v, s: voiceScore(v), m: inVoiceLang(v, lang) ? 1 : 0 }))
@@ -98,8 +133,8 @@ export function rankVoices(voices, lang = VOICE_LANG) {
 /** "Ava (Premium)" style label for the picker. */
 export function voiceLabel(v) {
   const id = `${v.voiceURI} ${v.name}`.toLowerCase();
-  const tier = /premium/.test(id) ? 'Premium' : /enhanced/.test(id) ? 'Enhanced' : '';
-  const name = v.name.replace(/\s*\((enhanced|premium)\)/i, '');
+  const tier = /premium/.test(id) ? 'Premium' : /enhanced|erweitert/.test(id) ? L('Enhanced', 'Erweitert') : '';
+  const name = v.name.replace(/\s*\((enhanced|erweitert|premium)\)/i, '');
   return `${name}${tier ? ` (${tier})` : ''} · ${v.lang}`;
 }
 

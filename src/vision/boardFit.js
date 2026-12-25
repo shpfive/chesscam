@@ -16,6 +16,7 @@
 import { Chess } from '../../vendor/chessjs/chess.js';
 import { SQUARES } from './geometry.js';
 import { buildCandidates, kingSignalCandidates, placementFromFen } from './matcher.js';
+import { L, DE, deName, deThe, deTheObj, deSide } from '../i18n.js';
 
 export const EMPTY = 0;
 export const WHITE = 1;
@@ -53,6 +54,13 @@ export function checkPosition(fen, probs, cfg) {
 /** The warning shown when the self-check fails. */
 export function describeCheck({ unclear }) {
   const list = unclear.length > 6 ? `${unclear.slice(0, 6).join(', ')}…` : unclear.join(', ');
+  if (DE) {
+    return (
+      `KnightVision erkennt ${unclear.length} der 64 Felder nicht eindeutig (${list}). ` +
+      'Vielleicht sind die Figuren, das Licht oder der Kamerawinkel ungewohnt. Dann fragt die App öfter nach oder liest einen Zug falsch. ' +
+      'Prüfe, ob diese Felder mit dem Bildschirm übereinstimmen. Gleichmäßiges Licht und eine etwas höhere Kamera helfen.'
+    );
+  }
   return (
     `KnightVision can’t clearly see ${unclear.length} of the 64 squares (${list}). ` +
     'This set, the light or the camera angle may be new to it, so it may ask about more moves, or misread one. ' +
@@ -208,10 +216,11 @@ const nameAt = (placement, sq) => {
 };
 const colourName = (c) => (c === WHITE ? 'white' : 'black');
 const spokenSq = (sq) => `${sq[0].toUpperCase()} ${sq[1]}`;
-const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${L('and', 'und')} ${items[items.length - 1]}`);
 
 /** Why `color` can't castle on `side` ('k' or 'q') in this position, or null if it can. */
 function castlingProblem(chess, color, side) {
+  if (DE) return castlingProblemDe(chess, color, side);
   const rank = color === 'w' ? '1' : '8';
   const opp = color === 'w' ? 'b' : 'w';
   const wing = side === 'k' ? 'kingside' : 'queenside';
@@ -240,6 +249,34 @@ function castlingProblem(chess, color, side) {
   return null;
 }
 
+/** castlingProblem in German: whole sentences, { text, spoken }. */
+function castlingProblemDe(chess, color, side) {
+  const rank = color === 'w' ? '1' : '8';
+  const opp = color === 'w' ? 'b' : 'w';
+  const name = side === 'k' ? 'kurze' : 'lange';
+  const both = (fn) => ({ text: fn((sq) => sq), spoken: fn(spokenSq) });
+  if (!chess.getCastlingRights(color)[side]) {
+    return both(() => `Die ${name} Rochade ist nicht mehr erlaubt: Der König oder dieser Turm hat schon gezogen`);
+  }
+  for (const f of side === 'k' ? ['f', 'g'] : ['b', 'c', 'd']) {
+    const p = chess.get(f + rank);
+    if (p) return both((sq) => `Die ${name} Rochade geht nicht: ${cap(deThe(p.type))} auf ${sq(f + rank)} steht im Weg`);
+  }
+  const attacker = (sq) => {
+    const a = chess.attackers(sq, opp)[0];
+    return a ? { sq: a, type: chess.get(a).type } : null;
+  };
+  const check = attacker('e' + rank);
+  if (check) return both((sq) => `Im Schach darf man nicht rochieren: ${cap(deThe(check.type))} auf ${sq(check.sq)} gibt Schach`);
+  for (const f of side === 'k' ? ['f', 'g'] : ['d', 'c']) {
+    const a = attacker(f + rank);
+    if (!a) continue;
+    const why = (side === 'k' ? 'f' : 'd') === f ? 'Der König darf beim Rochieren nicht über ein angegriffenes Feld ziehen' : 'Nach der Rochade stünde der König im Schach';
+    return both((sq) => `${why}: ${cap(deThe(a.type))} auf ${sq(a.sq)} greift ${sq(f + rank)} an`);
+  }
+  return null;
+}
+
 /**
  * Words for a board that fits no legal move: { text, spoken }.
  *   fen: the game position; seen: from seenChanges against it
@@ -248,18 +285,29 @@ function castlingProblem(chess, color, side) {
  */
 export function explainBoard(fen, seen, { putBack = false } = {}) {
   const placement = placementFromFen(fen);
+  const typeAt = (sq) => placement[SQUARES.indexOf(sq)]?.toLowerCase();
+  const colorOf = (c) => (c === WHITE ? 'w' : 'b');
+  const fixesDe = (s) => {
+    const both = (fn) => ({ text: fn(s.square), spoken: fn(spokenSq(s.square)) });
+    const obj = deTheObj(typeAt(s.square), colorOf(s.was));
+    if (s.now === EMPTY) return both((sq) => `stell ${obj} zurück auf ${sq}`);
+    if (s.was === EMPTY) return both((sq) => `nimm ${deTheObj(null, colorOf(s.now))} von ${sq} weg`);
+    return both((sq) => `stell ${obj} auf ${sq} statt ${colorOf(s.now) === 'w' ? 'der weißen' : 'der schwarzen'} Figur`);
+  };
   const pieceOf = (s) => `${s.was === WHITE ? 'white' : 'black'} ${nameAt(placement, s.square)}`;
   const fixes = seen.map((s) =>
-    s.now === EMPTY
+    DE
+      ? fixesDe(s)
+      : s.now === EMPTY
       ? { text: `put the ${pieceOf(s)} back on ${s.square}`, spoken: `put the ${pieceOf(s)} back on ${spokenSq(s.square)}` }
       : s.was === EMPTY
         ? { text: `take the ${colourName(s.now)} piece off ${s.square}`, spoken: `take the ${colourName(s.now)} piece off ${spokenSq(s.square)}` }
         : { text: `${s.square} should have the ${pieceOf(s)}, not a ${colourName(s.now)} piece`, spoken: `${spokenSq(s.square)} should have the ${pieceOf(s)}` },
   );
   const todo = list(fixes.slice(0, 4).map((f) => f.text));
-  const said = fixes.length && fixes.length <= 2 ? `Please ${list(fixes.map((f) => f.spoken))}.` : 'Please check the board against the screen.';
+  const said = fixes.length && fixes.length <= 2 ? L(`Please ${list(fixes.map((f) => f.spoken))}.`, `Bitte ${list(fixes.map((f) => f.spoken))}.`) : L('Please check the board against the screen.', 'Bitte vergleiche das Brett mit dem Bildschirm.');
   if (putBack) {
-    return { text: todo ? `Not back yet: ${todo}.` : 'Not back yet: check the board against the screen.', spoken: `Not quite. ${said}` };
+    return { text: todo ? L(`Not back yet: ${todo}.`, `Noch nicht richtig: ${cap(todo)}.`) : L('Not back yet: check the board against the screen.', 'Noch nicht richtig: Vergleiche das Brett mit dem Bildschirm.'), spoken: L(`Not quite. ${said}`, `Noch nicht ganz. ${said}`) };
   }
 
   const chess = new Chess(fen);
@@ -275,11 +323,14 @@ export function explainBoard(fen, seen, { putBack = false } = {}) {
     if (!king) continue;
     const side = arrived.some((s) => s.square === 'g' + rank && s.now === occ) ? 'k' : arrived.some((s) => s.square === 'c' + rank && s.now === occ) ? 'q' : null;
     if (!side) continue;
-    const who = color === 'w' ? 'White' : 'Black';
+    const who = L(color === 'w' ? 'White' : 'Black', deSide(color));
     if (color !== turn) {
-      return { text: `${who} castled, but it's ${turn === 'w' ? 'White' : 'Black'}'s turn. Put it back.`, spoken: `It isn't ${who}'s turn. Please put that back.` };
+      return { text: L(`${who} castled, but it's ${turn === 'w' ? 'White' : 'Black'}'s turn. Put it back.`, `${who} hat rochiert, aber ${deSide(turn)} ist am Zug. Stell König und Turm zurück.`), spoken: L(`It isn't ${who}'s turn. Please put that back.`, `${who} ist nicht am Zug. Bitte stell König und Turm zurück.`) };
     }
     const problem = castlingProblem(chess, color, side);
+    if (problem && DE) {
+      return { text: `${problem.text}. Stell König und Turm zurück.`, spoken: `${problem.spoken}. Bitte stell König und Turm zurück.` };
+    }
     if (problem) {
       return {
         text: `${who} ${problem.text}. Put the king and rook back.`,
@@ -293,12 +344,12 @@ export function explainBoard(fen, seen, { putBack = false } = {}) {
     const movers = left.filter((s) => s.was === occ && !arrived.some((a) => a.square === s.square && a.now === occ));
     const dests = arrived.filter((s) => s.now === occ);
     if (movers.length >= 2 && dests.length >= 2) {
-      const what = list(movers.map((s) => `the ${nameAt(placement, s.square)} on ${s.square}`));
+      const what = list(movers.map((s) => L(`the ${nameAt(placement, s.square)} on ${s.square}`, `${deName(typeAt(s.square))} auf ${s.square}`)));
       const corner = movers.some((s) => /^[ah][18]$/.test(s.square) && /r/i.test(placement[SQUARES.indexOf(s.square)]));
-      const hint = corner ? ' To castle, move the king two squares toward the rook, then put the rook next to it.' : '';
+      const hint = corner ? L(' To castle, move the king two squares toward the rook, then put the rook next to it.', ' Beim Rochieren zieht der König zwei Felder in Richtung Turm, dann kommt der Turm auf die andere Seite direkt neben ihn.') : '';
       return {
-        text: `Two ${colourName(occ)} pieces moved (${what}) — that isn't one legal move. Put them back.${hint}`,
-        spoken: `I see two ${colourName(occ)} pieces moved. That isn't a legal move. Please put them back.${hint}`,
+        text: L(`Two ${colourName(occ)} pieces moved (${what}) — that isn't one legal move. Put them back.${hint}`, `Zwei ${occ === WHITE ? 'weiße' : 'schwarze'} Figuren wurden bewegt (${what}). Das ist kein erlaubter Zug. Stell sie zurück.${hint}`),
+        spoken: L(`I see two ${colourName(occ)} pieces moved. That isn't a legal move. Please put them back.${hint}`, `Zwei ${occ === WHITE ? 'weiße' : 'schwarze'} Figuren wurden bewegt. Das ist kein erlaubter Zug. Bitte stell sie zurück.${hint}`),
       };
     }
   }
@@ -309,33 +360,33 @@ export function explainBoard(fen, seen, { putBack = false } = {}) {
     const to = arrived[0].square;
     const name = nameAt(placement, from);
     const pseudo = new Chess(fen);
-    let why = `a ${name} can't move like that`;
+    let why = L(`a ${name} can't move like that`, `So darf ${deThe(typeAt(from))} nicht ziehen`);
     try {
       const color = left[0].was === WHITE ? 'w' : 'b';
-      if (color !== turn) why = `it isn't ${color === 'w' ? 'White' : 'Black'}'s turn`;
-      else if (chess.inCheck()) why = 'the king is in check';
+      if (color !== turn) why = L(`it isn't ${color === 'w' ? 'White' : 'Black'}'s turn`, `${deSide(color)} ist nicht am Zug`);
+      else if (chess.inCheck()) why = L('the king is in check', 'Der König steht im Schach');
       else {
         pseudo.remove(to);
         const p = pseudo.remove(from);
         pseudo.put(p, to);
         const kingSq = SQUARES.find((sq) => pseudo.get(sq)?.type === 'k' && pseudo.get(sq).color === color);
-        if (kingSq && pseudo.isAttacked(kingSq, color === 'w' ? 'b' : 'w')) why = 'it would leave the king in check';
+        if (kingSq && pseudo.isAttacked(kingSq, color === 'w' ? 'b' : 'w')) why = L('it would leave the king in check', 'Der König stünde dann im Schach');
       }
     } catch {
       /* keep the plain reason */
     }
     return {
-      text: `The ${name} on ${from} can't go to ${to}: ${why}. Put it back.`,
-      spoken: `The ${name} can't go to ${spokenSq(to)}: ${why}. Please put it back.`,
+      text: L(`The ${name} on ${from} can't go to ${to}: ${why}. Put it back.`, `${cap(deThe(typeAt(from)))} auf ${from} kann nicht nach ${to}: ${why}. Stell die Figur zurück.`),
+      spoken: L(`The ${name} can't go to ${spokenSq(to)}: ${why}. Please put it back.`, `${cap(deThe(typeAt(from)))} kann nicht nach ${spokenSq(to)}. ${why}. Bitte stell die Figur zurück.`),
     };
   }
 
   // Anything else: say how to make the board match.
   return {
     text: todo
-      ? `The board doesn't match the game. To match the screen: ${todo}. (If the screen is wrong instead, use Undo move or Enter move.)`
-      : "The board doesn't match the game. Set it to match the screen, or use Undo.",
-    spoken: `The board doesn't match the game. ${said}`,
+      ? L(`The board doesn't match the game. To match the screen: ${todo}. (If the screen is wrong instead, use Undo move or Enter move.)`, `Das Brett passt nicht zur Partie. So stimmt es wieder: ${cap(todo)}. (Falls der Bildschirm falsch ist, nutze „Zug zurück“ oder „Zug eingeben“.)`)
+      : L("The board doesn't match the game. Set it to match the screen, or use Undo.", 'Das Brett passt nicht zur Partie. Stell es so auf wie auf dem Bildschirm oder nutze „Zug zurück“.'),
+    spoken: L(`The board doesn't match the game. ${said}`, `Das Brett passt nicht zur Partie. ${said}`),
   };
 }
 

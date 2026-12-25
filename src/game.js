@@ -32,6 +32,7 @@ import { describeMove, spokenSquare } from './speech.js';
 import { buildCandidates, rankCandidates, decide, moveKey, kingSignalCandidates } from './vision/matcher.js';
 import { readBoard, explainBoard } from './vision/boardFit.js';
 import { currentGame, gameArchive } from './storage.js';
+import { L, DE, deTheObj, deSide, showSan } from './i18n.js';
 
 const pgnDate = (d) =>
   `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
@@ -53,6 +54,17 @@ export function moveFromUci(fen, uci) {
 /** How to undo a move made out of turn, including putting back what it took. */
 function putBackWords(move) {
   const flags = move.flags || '';
+  if (DE) {
+    if (/[kq]/.test(flags)) return { text: 'Stell König und Turm zurück.', spoken: 'Bitte stell König und Turm zurück.' };
+    const other = move.color === 'w' ? 'b' : 'w';
+    const from = move.from;
+    if (!move.captured) return { text: `Stell ${deTheObj(move.piece, move.color)} zurück auf ${from}.`, spoken: `Bitte stell ${deTheObj(move.piece)} zurück auf ${spokenSquare(from)}.` };
+    const on = flags.includes('e') ? move.to[0] + from[1] : move.to;
+    return {
+      text: `Stell ${deTheObj(move.piece, move.color)} zurück auf ${from} und ${deTheObj(move.captured, other)} zurück auf ${on}.`,
+      spoken: `Bitte stell ${deTheObj(move.piece)} zurück auf ${spokenSquare(from)} und ${deTheObj(move.captured)} zurück auf ${spokenSquare(on)}.`,
+    };
+  }
   if (/[kq]/.test(flags)) return { text: 'Put the king and rook back.', spoken: 'Please put the king and rook back.' };
   const mine = move.color === 'w' ? 'white' : 'black';
   const theirs = move.color === 'w' ? 'black' : 'white';
@@ -128,7 +140,7 @@ export class Game extends EventTarget {
       this.chess.setHeader('White', whiteName?.trim() || 'White');
       this.chess.setHeader('Black', blackName?.trim() || 'Black');
     } else {
-      const engineName = `Stockfish (level ${level + 1}, ${LEVELS[level].label})`;
+      const engineName = L(`Stockfish (level ${level + 1}, ${LEVELS[level].label})`, `Stockfish (Stufe ${level + 1}, ${LEVELS[level].label})`);
       this.chess.setHeader('White', playerColor === 'w' ? 'Player' : engineName);
       this.chess.setHeader('Black', playerColor === 'b' ? 'Player' : engineName);
       Promise.resolve(this.engine.newGame()).catch((err) => console.warn(err));
@@ -183,6 +195,11 @@ export class Game extends EventTarget {
     return this.opponent === 'online';
   }
 
+  /** The same in German, as "the move OF …" (genitive). */
+  get ofThem() {
+    return this.isOnline ? 'deines Gegners' : 'des Computers';
+  }
+
   /** Who the other side is, in a sentence: "the computer", "your opponent". */
   get them() {
     return this.isOnline ? 'your opponent' : 'the computer';
@@ -196,7 +213,8 @@ export class Game extends EventTarget {
   sideLabel(color) {
     const side = color === 'w' ? 'White' : 'Black';
     const name = this.chess.getHeaders()[side];
-    return !this.vsComputer && name && name !== side ? `${side} (${name})` : side;
+    const shown = L(side, deSide(color));
+    return !this.vsComputer && name && name !== side ? `${shown} (${name})` : shown;
   }
 
   /** Is the camera expected to be watching for a move right now? */
@@ -235,10 +253,10 @@ export class Game extends EventTarget {
     if (this.checkGameOver()) return;
     if (!this.vsComputer) {
       this.setPhase('human');
-      this.status(`${this.sideLabel(this.chess.turn())} to move`);
+      this.status(L(`${this.sideLabel(this.chess.turn())} to move`, `${this.sideLabel(this.chess.turn())} ist am Zug`));
     } else if (this.chess.turn() === this.playerColor) {
       this.setPhase('human');
-      this.status('Your move');
+      this.status(L('Your move', 'Du bist am Zug'));
     } else if (this.isOnline) {
       this.opponentTurn();
     } else {
@@ -249,7 +267,7 @@ export class Game extends EventTarget {
   async computerTurn() {
     const token = ++this.thinkToken;
     this.setPhase('thinking');
-    this.status('Thinking…');
+    this.status(L('Thinking…', 'Der Computer denkt nach …'));
     const fen = this.chess.fen();
     let uci;
     try {
@@ -260,7 +278,7 @@ export class Game extends EventTarget {
     }
     if (token !== this.thinkToken || this.phase !== 'thinking') return; // undone meanwhile
     if (!uci) {
-      this.status('The computer could not find a move.', 'warn');
+      this.status(L('The computer could not find a move.', 'Der Computer hat keinen Zug gefunden.'), 'warn');
       return;
     }
     this.pending = new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -272,14 +290,14 @@ export class Game extends EventTarget {
   announcePending() {
     if (!this.pending) return;
     const { spoken } = describeMove(this.pending, { instructions: true });
-    this.speaker.say(this.isOnline ? `Your opponent's move. ${spoken}` : spoken);
+    this.speaker.say(this.isOnline ? L(`Your opponent's move. ${spoken}`, `Dein Gegner zieht: ${spoken}`) : spoken);
     this.status(this.pendingText(), 'action');
   }
 
   /** What to do with the pending move, for the status line. */
   pendingText() {
     const { text } = describeMove(this.pending, { instructions: true });
-    return this.isOnline ? `Your opponent played ${this.pending.san}. Make it on your board: ${text}` : `Play for the computer: ${text}`;
+    return this.isOnline ? L(`Your opponent played ${this.pending.san}. Make it on your board: ${text}`, `Dein Gegner hat ${showSan(this.pending.san)} gespielt. Führe den Zug auf deinem Brett aus: ${text}`) : L(`Play for the computer: ${text}`, `Zieh für den Computer: ${text}`);
   }
 
   repeatAnnouncement() {
@@ -371,7 +389,7 @@ export class Game extends EventTarget {
       return { status: 'none', accepted: false };
     }
     if (decision.status === 'busy') {
-      this.status('Lots of the board looks different. Hand in the way, or did the camera move?', 'warn');
+      this.status(L('Lots of the board looks different. Hand in the way, or did the camera move?', 'Auf dem Brett sieht vieles anders aus. Ist eine Hand im Weg oder hat sich die Kamera bewegt?'), 'warn');
       return { status: 'busy', accepted: false };
     }
     if (decision.status === 'uncertain') {
@@ -409,10 +427,15 @@ export class Game extends EventTarget {
       // (Said once per wrong move: the camera keeps looking while it waits.)
       const said = `${fen} ${best.key}`;
       if (this.mismatchSaid !== said) {
-        this.speaker.say(`${this.isOnline ? "That's not your opponent's move." : "That's not the move I asked for."} Please put it back and play: ${spoken}`);
+        this.speaker.say(
+          L(
+            `${this.isOnline ? "That's not your opponent's move." : "That's not the move I asked for."} Please put it back and play: ${spoken}`,
+            `Das ist nicht der Zug ${this.ofThem}. Bitte stell die Figur zurück und zieh: ${spoken}`,
+          ),
+        );
       }
       this.mismatchSaid = said;
-      this.status(`That's not ${this.them}'s move. Put it back and play ${text}`, 'warn');
+      this.status(L(`That's not ${this.them}'s move. Put it back and play ${text}`, `Das ist nicht der Zug ${this.ofThem}. Stell die Figur zurück und zieh: ${text}`), 'warn');
       return { status: 'mismatch', accepted: false };
     }
     await this.playCandidate(best);
@@ -451,7 +474,7 @@ export class Game extends EventTarget {
   askPromotion(options) {
     const prev = this.phase;
     this.setPhase('promotion');
-    this.speaker.say('Which piece did you promote to?');
+    this.speaker.say(L('Which piece did you promote to?', 'In welche Figur wurde der Bauer umgewandelt?'));
     return new Promise((resolve) => {
       this.promotionChoice = {
         options,
@@ -475,20 +498,23 @@ export class Game extends EventTarget {
     if (this.phase === 'execute' && this.pending) {
       this.status(this.pendingText(), 'action');
     } else if (this.phase === 'human') {
-      this.status(this.vsComputer ? 'Your move' : `${this.sideLabel(this.chess.turn())} to move`);
+      this.status(this.vsComputer ? L('Your move', 'Du bist am Zug') : L(`${this.sideLabel(this.chess.turn())} to move`, `${this.sideLabel(this.chess.turn())} ist am Zug`));
     } else if (this.phase === 'waiting') {
       this.status(this.waitingText());
     } else if (this.phase === 'sync') {
-      this.status('Set the pieces to match the screen, then tap “Board matches”.', 'action');
+      this.status(L('Set the pieces to match the screen, then tap “Board matches”.', 'Stell die Figuren wie auf dem Bildschirm auf und tippe dann auf „Brett stimmt“.'), 'action');
     }
   }
 
   /** The board matches the game again after pieces were put back: say so. */
   sayBackInStep() {
     if (this.phase === 'execute' && this.pending) {
-      this.speaker.say(`Thanks. Now ${this.isOnline ? "your opponent's" : 'my'} move: ${describeMove(this.pending, { instructions: true }).spoken}`);
+      this.speaker.say(L(
+          `Thanks. Now ${this.isOnline ? "your opponent's" : 'my'} move: ${describeMove(this.pending, { instructions: true }).spoken}`,
+          `Danke. Jetzt ${this.isOnline ? 'der Zug deines Gegners' : 'mein Zug'}: ${describeMove(this.pending, { instructions: true }).spoken}`,
+        ));
     } else if (this.phase === 'human') {
-      this.speaker.say(this.vsComputer ? 'Thanks, that matches. Your move.' : `Thanks, that matches. ${this.chess.turn() === 'w' ? 'White' : 'Black'} to move.`);
+      this.speaker.say(this.vsComputer ? L('Thanks, that matches. Your move.', 'Danke, jetzt stimmt es. Du bist am Zug.') : L(`Thanks, that matches. ${this.chess.turn() === 'w' ? 'White' : 'Black'} to move.`, `Danke, jetzt stimmt es. ${deSide(this.chess.turn())} ist am Zug.`));
     }
   }
 
@@ -516,13 +542,19 @@ export class Game extends EventTarget {
     const back = putBackWords(move);
     if (this.phase === 'execute' && this.pending) {
       const pending = describeMove(this.pending, { instructions: true });
-      this.status(`Make ${this.them}'s move first: ${pending.text}. ${back.text}`, 'warn');
-      if (this.offBoard !== key) this.speaker.say(`${back.spoken} Then make ${this.isOnline ? "your opponent's" : 'my'} move first. ${pending.spoken}`);
+      this.status(L(`Make ${this.them}'s move first: ${pending.text}. ${back.text}`, `Führe zuerst den Zug ${this.ofThem} aus: ${pending.text}. ${back.text}`), 'warn');
+      if (this.offBoard !== key) this.speaker.say(L(
+            `${back.spoken} Then make ${this.isOnline ? "your opponent's" : 'my'} move first. ${pending.spoken}`,
+            `${back.spoken} Führe dann zuerst ${this.isOnline ? 'den Zug deines Gegners' : 'meinen Zug'} aus. ${pending.spoken}`,
+          ));
     } else {
       const whose = this.vsComputer ? 'your' : `${this.sideLabel(turn)}'s`;
-      this.status(`It's ${whose} turn, but ${mover} moved (${words.text}). ${back.text}`, 'warn');
+      this.status(L(`It's ${whose} turn, but ${mover} moved (${words.text}). ${back.text}`, `${this.vsComputer ? 'Du bist' : `${this.sideLabel(turn)} ist`} am Zug, aber ${mover} hat gezogen (${words.text}). ${back.text}`), 'warn');
       if (this.offBoard !== key) {
-        this.speaker.say(`It's ${this.vsComputer ? 'your' : (turn === 'w' ? 'White' : 'Black') + "'s"} turn. ${words.spoken.replace(/\.$/, '')} was ${mover}'s move. ${back.spoken}`);
+        this.speaker.say(L(
+            `It's ${this.vsComputer ? 'your' : (turn === 'w' ? 'White' : 'Black') + "'s"} turn. ${words.spoken.replace(/\.$/, '')} was ${mover}'s move. ${back.spoken}`,
+            `${this.vsComputer ? 'Du bist' : `${deSide(turn)} ist`} am Zug, aber ${mover} hat gezogen. ${back.spoken}`,
+          ));
       }
     }
     this.offBoard = key;
@@ -532,10 +564,13 @@ export class Game extends EventTarget {
 
   /** "White wins." / "You win." / "Draw." for a result. */
   resultText(result) {
-    if (result === '1/2-1/2') return 'Draw.';
+    if (result === '1/2-1/2') return L('Draw.', 'Remis.');
     const winner = result === '1-0' ? 'w' : 'b';
-    if (this.vsComputer) return winner === this.playerColor ? 'You win.' : `${this.isOnline ? 'Your opponent' : 'The computer'} wins.`;
-    return `${this.sideLabel(winner)} wins.`;
+    if (this.vsComputer) {
+      if (winner === this.playerColor) return L('You win.', 'Du gewinnst.');
+      return L(`${this.isOnline ? 'Your opponent' : 'The computer'} wins.`, `${this.isOnline ? 'Dein Gegner' : 'Der Computer'} gewinnt.`);
+    }
+    return L(`${this.sideLabel(winner)} wins.`, `${this.sideLabel(winner)} gewinnt.`);
   }
 
   /** The kings were put in the centre: ask before ending the game. */
@@ -543,8 +578,8 @@ export class Game extends EventTarget {
     this.proposal = { result, prevPhase };
     const text = this.resultText(result);
     this.setPhase('confirm');
-    this.speaker.say(`Kings in the centre. ${text} Tap confirm to end the game.`);
-    this.status(`Kings in the centre: ${text}`, 'action');
+    this.speaker.say(L(`Kings in the centre. ${text} Tap confirm to end the game.`, `Könige in der Mitte. ${text} Tippe auf Ergebnis bestätigen, um die Partie zu beenden.`));
+    this.status(L(`Kings in the centre: ${text}`, `Könige in der Mitte: ${text}`), 'action');
     this.dispatchEvent(new CustomEvent('proposal', { detail: { result, text } }));
   }
 
@@ -554,7 +589,7 @@ export class Game extends EventTarget {
     this.proposal = null;
     this.thinkToken++;
     this.pending = null;
-    this.finish(result, `Result set on the board. ${this.resultText(result)}`);
+    this.finish(result, L(`Result set on the board. ${this.resultText(result)}`, `Ergebnis auf dem Brett angezeigt. ${this.resultText(result)}`));
   }
 
   /** Not ending the game after all. `quiet`: the board already shows why. */
@@ -564,11 +599,11 @@ export class Game extends EventTarget {
     this.proposal = null;
     this.setPhase(prev);
     if (!quiet) {
-      this.status('Put the kings back where they were to carry on.', 'warn');
+      this.status(L('Put the kings back where they were to carry on.', 'Stell die Könige zurück, um weiterzuspielen.'), 'warn');
     } else if (prev === 'execute') {
       this.status(this.pendingText(), 'action');
     } else {
-      this.status(this.vsComputer ? 'Your move' : `${this.sideLabel(this.chess.turn())} to move`);
+      this.status(this.vsComputer ? L('Your move', 'Du bist am Zug') : L(`${this.sideLabel(this.chess.turn())} to move`, `${this.sideLabel(this.chess.turn())} ist am Zug`));
     }
   }
 
@@ -620,7 +655,7 @@ export class Game extends EventTarget {
     // If the player is Black and we've gone back to the start, the computer moves first.
     this.save();
     this.setPhase('sync');
-    this.status('Set the pieces to match the screen, then tap “Board matches”.', 'action');
+    this.status(L('Set the pieces to match the screen, then tap “Board matches”.', 'Stell die Figuren wie auf dem Bildschirm auf und tippe dann auf „Brett stimmt“.'), 'action');
     return true;
   }
 
@@ -636,12 +671,12 @@ export class Game extends EventTarget {
     if (this.isOnline) {
       // Over once the relay has it, so both phones agree (applyRoom).
       if (!this.room?.send({ type: 'resign' })) return this.notConnected();
-      this.status('Resigning…');
+      this.status(L('Resigning…', 'Partie wird aufgegeben …'));
       return true;
     }
     this.thinkToken++;
     this.pending = null;
-    const reason = this.vsComputer ? 'You resigned.' : `${this.sideLabel(color)} resigned.`;
+    const reason = this.vsComputer ? L('You resigned.', 'Du hast aufgegeben.') : L(`${this.sideLabel(color)} resigned.`, `${this.sideLabel(color)} hat aufgegeben.`);
     this.finish(color === 'w' ? '0-1' : '1-0', reason);
     return true;
   }
@@ -654,7 +689,7 @@ export class Game extends EventTarget {
     }
     this.thinkToken++;
     this.pending = null;
-    this.finish('1/2-1/2', 'Draw agreed.');
+    this.finish('1/2-1/2', L('Draw agreed.', 'Remis vereinbart.'));
   }
 
   // ------------------------------------------------------------ game end
@@ -663,15 +698,15 @@ export class Game extends EventTarget {
     const c = this.chess;
     if (!c.isGameOver()) return false;
     let result = '1/2-1/2';
-    let reason = 'Draw';
+    let reason = L('Draw', 'Remis');
     if (c.isCheckmate()) {
       result = c.turn() === 'w' ? '0-1' : '1-0';
-      if (!this.vsComputer) reason = `Checkmate. ${this.sideLabel(c.turn() === 'w' ? 'b' : 'w')} wins.`;
-      else reason = c.turn() === this.playerColor ? `Checkmate. ${this.isOnline ? 'Your opponent' : 'The computer'} wins.` : 'Checkmate. You win!';
-    } else if (c.isStalemate()) reason = 'Stalemate. Draw.';
-    else if (c.isThreefoldRepetition()) reason = 'Draw by threefold repetition.';
-    else if (c.isInsufficientMaterial()) reason = 'Draw, insufficient material.';
-    else if (c.isDrawByFiftyMoves()) reason = 'Draw by the fifty-move rule.';
+      if (!this.vsComputer) reason = `${L('Checkmate.', 'Schachmatt.')} ${this.resultText(result)}`;
+      else reason = c.turn() === this.playerColor ? `${L('Checkmate.', 'Schachmatt.')} ${this.resultText(result)}` : L('Checkmate. You win!', 'Schachmatt. Du gewinnst!');
+    } else if (c.isStalemate()) reason = L('Stalemate. Draw.', 'Patt. Remis.');
+    else if (c.isThreefoldRepetition()) reason = L('Draw by threefold repetition.', 'Remis durch dreifache Stellungswiederholung.');
+    else if (c.isInsufficientMaterial()) reason = L('Draw, insufficient material.', 'Remis, zu wenig Material zum Mattsetzen.');
+    else if (c.isDrawByFiftyMoves()) reason = L('Draw by the fifty-move rule.', 'Remis nach der 50-Züge-Regel.');
     this.finish(result, reason);
     return true;
   }
@@ -729,7 +764,7 @@ export class Game extends EventTarget {
 
   /** "Not connected": nothing was sent. Returns false. */
   notConnected() {
-    this.status('Not connected to your opponent right now. Try again in a moment.', 'warn');
+    this.status(L('Not connected to your opponent right now. Try again in a moment.', 'Gerade keine Verbindung zu deinem Gegner. Versuche es gleich noch einmal.'), 'warn');
     return false;
   }
 
@@ -760,10 +795,10 @@ export class Game extends EventTarget {
   waitingText() {
     const st = this.roomState;
     const them = this.playerColor === 'w' ? 'b' : 'w';
-    if (!st) return 'Connecting to the game…';
-    if (!st.joined?.[them]) return 'Waiting for your opponent to join…';
-    if (!st.present?.[them]) return 'Waiting for your opponent’s move (they’re not connected right now)…';
-    return 'Waiting for your opponent’s move…';
+    if (!st) return L('Connecting to the game…', 'Verbindung zur Partie wird aufgebaut …');
+    if (!st.joined?.[them]) return L('Waiting for your opponent to join…', 'Warten, bis dein Gegner beitritt …');
+    if (!st.present?.[them]) return L('Waiting for your opponent’s move (they’re not connected right now)…', 'Warten auf den Zug deines Gegners (gerade nicht verbunden) …');
+    return L('Waiting for your opponent’s move…', 'Warten auf den Zug deines Gegners …');
   }
 
   /** Send the relay this phone's moves it hasn't got yet. */
@@ -855,13 +890,13 @@ export class Game extends EventTarget {
     this.offBoard = null;
     this.save();
     const gone = before.slice(same).map((m) => m.san).join(' ');
-    let why = 'This phone has caught up with the game.';
+    let why = L('This phone has caught up with the game.', 'Dieses Handy ist wieder auf dem Stand der Partie.');
     if (event.kind === 'accepted' && event.offer?.kind === 'takeback' && gone) {
-      why = event.offer.by === this.playerColor ? `Your opponent agreed: ${gone} taken back.` : `Taken back: ${gone}.`;
-      this.speaker.say(event.offer.by === this.playerColor ? 'Your opponent agreed to the takeback.' : 'Taken back.');
+      why = event.offer.by === this.playerColor ? L(`Your opponent agreed: ${gone} taken back.`, `Dein Gegner ist einverstanden: ${showSan(gone)} zurückgenommen.`) : L(`Taken back: ${gone}.`, `Zurückgenommen: ${showSan(gone)}.`);
+      this.speaker.say(event.offer.by === this.playerColor ? L('Your opponent agreed to the takeback.', 'Dein Gegner ist mit der Rücknahme einverstanden.') : L('Taken back.', 'Zurückgenommen.'));
     }
     this.setPhase('sync');
-    this.status(`${why} Set the pieces to match the screen, then tap “Board matches”.`, 'action');
+    this.status(L(`${why} Set the pieces to match the screen, then tap “Board matches”.`, `${why} Stell die Figuren wie auf dem Bildschirm auf und tippe dann auf „Brett stimmt“.`), 'action');
   }
 
   /** Say what the opponent did (offers and answers). True if the status line was set. */
@@ -872,25 +907,26 @@ export class Game extends EventTarget {
     const what = offer?.kind === 'draw' ? 'draw' : 'takeback';
     if (event.kind === 'offer') {
       if (mine) {
-        this.status(what === 'draw' ? 'Draw offered. Waiting for your opponent’s answer…' : 'Asked your opponent to take back your last move…');
+        this.status(what === 'draw' ? L('Draw offered. Waiting for your opponent’s answer…', 'Remis angeboten. Warten auf die Antwort deines Gegners …') : L('Asked your opponent to take back your last move…', 'Dein Gegner wurde gefragt, ob du deinen letzten Zug zurücknehmen darfst …'));
       } else {
         // (The question and its buttons show under the status line, which keeps saying what to do on the board.)
-        this.speaker.say(what === 'draw' ? 'Your opponent offers a draw.' : 'Your opponent asks to take back their last move.');
+        this.speaker.say(what === 'draw' ? L('Your opponent offers a draw.', 'Dein Gegner bietet Remis an.') : L('Your opponent asks to take back their last move.', 'Dein Gegner möchte seinen letzten Zug zurücknehmen.'));
       }
       return true;
     }
     if (event.kind === 'declined' && !mine) {
-      this.speaker.say(`Your opponent said no to the ${what}.`);
+      const no = L(`Your opponent said no to the ${what}.`, `Dein Gegner lehnt ${what === 'draw' ? 'das Remis' : 'die Rücknahme'} ab.`);
+      this.speaker.say(no);
       this.restoreStatus();
-      this.status(`Your opponent said no to the ${what}. ${this.statusText ?? ''}`.trim(), 'warn');
+      this.status(`${no} ${this.statusText ?? ''}`.trim(), 'warn');
       return true;
     }
     if ((event.kind === 'declined' || event.kind === 'cancelled' || event.kind === 'accepted') && !adopted) {
-      if (event.kind === 'accepted' && !mine) this.speaker.say('Your opponent agreed to the takeback.');
+      if (event.kind === 'accepted' && !mine) this.speaker.say(L('Your opponent agreed to the takeback.', 'Dein Gegner ist mit der Rücknahme einverstanden.'));
       this.restoreStatus();
       return true;
     }
-    if (event.kind === 'joined' && !mine) this.speaker.say('Your opponent has joined.');
+    if (event.kind === 'joined' && !mine) this.speaker.say(L('Your opponent has joined.', 'Dein Gegner ist beigetreten.'));
     return false;
   }
 
@@ -901,8 +937,8 @@ export class Game extends EventTarget {
     if (this.pending) this.chess.move(this.pending.san);
     this.pending = null;
     let reason = this.resultText(result);
-    if (how === 'resigned') reason = by === this.playerColor ? 'You resigned.' : 'Your opponent resigned. You win!';
-    else if (how === 'agreed') reason = 'Draw agreed.';
+    if (how === 'resigned') reason = by === this.playerColor ? L('You resigned.', 'Du hast aufgegeben.') : L('Your opponent resigned. You win!', 'Dein Gegner hat aufgegeben. Du gewinnst!');
+    else if (how === 'agreed') reason = L('Draw agreed.', 'Remis vereinbart.');
     this.finish(result, reason);
   }
 
@@ -910,18 +946,18 @@ export class Game extends EventTarget {
   requestTakeback() {
     if (this.phase === 'over') return false;
     if (!this.chess.history({ verbose: true }).some((m) => m.color === this.playerColor)) {
-      this.status('You haven’t made a move to take back yet.', 'warn');
+      this.status(L('You haven’t made a move to take back yet.', 'Du hast noch keinen Zug gemacht, den du zurücknehmen könntest.'), 'warn');
       return false;
     }
     if (!this.room?.send({ type: 'takeback' })) return this.notConnected();
-    this.status('Asking your opponent to take back your last move…');
+    this.status(L('Asking your opponent to take back your last move…', 'Dein Gegner wird gefragt, ob du deinen letzten Zug zurücknehmen darfst …'));
     return true;
   }
 
   offerDraw() {
     if (this.phase === 'over') return false;
     if (!this.room?.send({ type: 'draw' })) return this.notConnected();
-    this.status('Offering a draw…');
+    this.status(L('Offering a draw…', 'Remis wird angeboten …'));
     return true;
   }
 

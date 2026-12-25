@@ -1,4 +1,28 @@
-# KnightVision
+# KnightVision (deutsche Fassung)
+
+Dies ist ein Fork von [sam272/chesscam](https://github.com/sam272/chesscam)
+mit deutscher Oberfläche und deutscher Sprachausgabe. Geändert am 25.12.2026:
+
+- Alle Texte und Ansagen gibt es auf Deutsch und Englisch. Die App richtet
+  sich nach der Sprache des Handys; umstellen geht unter **Einstellungen →
+  Sprache**, oder mit `?lang=de` / `?lang=en` in der Adresse.
+- Züge erscheinen in deutscher Notation (S, L, T, D, K). Die gespeicherte PGN
+  behält die englischen Buchstaben, wie es das Format verlangt.
+- Online-Partien und das Teilen von Brettfotos sind ausgeschaltet: Sie laufen
+  über den Server des Originals, der nur dessen eigene Seite zulässt. Mit
+  einem eigenen Relay (`tools/relay/`, Adresse in `src/config.js`) gehen sie
+  wieder.
+
+**Veröffentlichen:** Im Fork unter *Settings → Pages* als Quelle *GitHub
+Actions* wählen und unter *Actions* den Workflow *Deploy to GitHub Pages*
+starten. Die App läuft dann unter `https://<name>.github.io/<repository>/`.
+
+Lizenz wie das Original: GPL-3.0 (siehe `LICENSE`).
+
+---
+
+The original README follows.
+
 
 Play on a real chessboard: against the computer, another person at the
 same board, or someone online at their own board. A phone on a small tripod

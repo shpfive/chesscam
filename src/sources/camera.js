@@ -10,20 +10,23 @@
 // saying which is wider, and often offer zoom instead (zoomOut()).
 
 import { VISION } from '../config.js';
+import { L } from '../i18n.js';
 
+const ULTRA_WIDE = L('Ultra wide (0.5×)', 'Ultraweitwinkel (0,5×)');
+const WIDE = L('Wide (1×)', 'Weitwinkel (1×)');
 const LENS = [
-  [/ultra ?wide/i, 'Ultra wide (0.5×)', 1],
-  [/telephoto/i, 'Telephoto', 2],
-  [/dual|triple/i, 'Auto (switches lenses)', 3],
-  [/^back camera$/i, 'Wide (1×)', 0],
-  [/front|user|facing front/i, 'Front', 5],
+  [/ultra ?wide|ultra-?weitwinkel/i, ULTRA_WIDE, 1],
+  [/telephoto|teleobjektiv/i, L('Telephoto', 'Teleobjektiv'), 2],
+  [/dual|triple/i, L('Auto (switches lenses)', 'Automatisch (wechselt Objektive)'), 3],
+  [/^(back camera|rückkamera|rückseitige kamera)$/i, WIDE, 0],
+  [/front|user|facing front/i, L('Front', 'Frontkamera'), 5],
 ];
 
 /** Friendly name and sort order for a camera's label. */
 export function describeCamera(label, index) {
   for (const [re, name, order] of LENS) if (re.test(label)) return { name, order };
-  if (/back|rear|environment/i.test(label)) return { name: null, order: 0.5 }; // named in listCameras
-  return { name: label || `Camera ${index + 1}`, order: 4 };
+  if (/back|rear|environment|rück/i.test(label)) return { name: null, order: 0.5 }; // named in listCameras
+  return { name: label || L(`Camera ${index + 1}`, `Kamera ${index + 1}`), order: 4 };
 }
 
 export class CameraSource {
@@ -71,7 +74,7 @@ export class CameraSource {
    */
   async start({ deviceId = null, label = '' } = {}) {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("This browser can't use the camera. Try an up-to-date Safari or Chrome.");
+      throw new Error(L("This browser can't use the camera. Try an up-to-date Safari or Chrome.", 'Dieser Browser kann die Kamera nicht verwenden. Versuche es mit einem aktuellen Safari oder Chrome.'));
     }
     if (deviceId) {
       try {
@@ -84,8 +87,8 @@ export class CameraSource {
     await this.open({ facingMode: { ideal: 'environment' } });
     const cams = await this.listCameras();
     const byLabel = label && cams.find((c) => c.label === label);
-    const widest = cams.find((c) => c.name === 'Ultra wide (0.5×)');
-    const single = cams.find((c) => c.name === 'Wide (1×)');
+    const widest = cams.find((c) => c.name === ULTRA_WIDE);
+    const single = cams.find((c) => c.name === WIDE);
     const wanted = byLabel || widest || (/dual|triple/i.test(this.label) && single);
     if (wanted && wanted.deviceId !== this.deviceId) await this.switchTo(wanted.deviceId);
   }
@@ -115,7 +118,10 @@ export class CameraSource {
       .filter((d) => d.kind === 'videoinput')
       .map((d, i) => ({ deviceId: d.deviceId, label: d.label, ...describeCamera(d.label, i) }));
     let n = 0;
-    for (const c of cams) if (!c.name) c.name = `Back camera ${++n}`;
+    for (const c of cams) if (!c.name) {
+      n += 1;
+      c.name = L(`Back camera ${n}`, `Rückkamera ${n}`);
+    };
     return cams.sort((a, b) => a.order - b.order);
   }
 

@@ -2,6 +2,8 @@
 // the vision code and the game.
 
 import { Chess } from '../vendor/chessjs/chess.js';
+import './i18n-page.js'; // (first: puts index.html's texts in the right language)
+import { L, chosenLanguage, chooseLanguage, deSide, showSan, showPlayer } from './i18n.js';
 import { APP_NAME, VISION, MATCH, MODEL, SHARING, ONLINE } from './config.js';
 import { Engine, LEVELS } from './engine.js';
 import { Speaker, voiceLabel, inVoiceLang } from './speech.js';
@@ -25,7 +27,7 @@ import { checkPosition, describeCheck } from './vision/boardFit.js';
 import { RoomLink, relayTransport, createRoom, joinRoom, normalCode, showCode, joinLink, codeFromHash } from './online.js';
 
 const $ = (id) => document.getElementById(id);
-const SIDE_NAME = ['at the bottom', 'on the left', 'at the top', 'on the right'];
+const SIDE_NAME = L(['at the bottom', 'on the left', 'at the top', 'on the right'], ['unten', 'links', 'oben', 'rechts']);
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const app = {
@@ -101,15 +103,16 @@ function goHome() {
 
 function refreshHome() {
   const s = app.settings;
+  if (s.opponent === 'online' && !ONLINE.relayUrl) s.opponent = 'computer'; // (no relay: online games aren't offered)
   const person = s.opponent === 'person';
   document.body.classList.toggle('mode-person', person);
   document.body.classList.toggle('mode-online', s.opponent === 'online');
-  $('btn-start-camera').textContent = s.opponent === 'online' ? 'Start an online game' : 'Set up the camera';
+  $('btn-start-camera').textContent = s.opponent === 'online' ? L('Start an online game', 'Online-Partie starten') : L('Set up the camera', 'Kamera einrichten');
   if (document.activeElement !== $('opt-my-name')) $('opt-my-name').value = s.myName;
   document.querySelectorAll('.segmented [data-opponent]').forEach((b) => {
     b.setAttribute('aria-checked', String(b.dataset.opponent === s.opponent));
   });
-  $('lbl-announce').textContent = person ? 'Read each move aloud' : 'Read my moves back to me';
+  $('lbl-announce').textContent = person ? L('Read each move aloud', 'Jeden Zug vorlesen') : L('Read my moves back to me', 'Meine Züge vorlesen');
   if (document.activeElement !== $('opt-white-name')) $('opt-white-name').value = s.whiteName;
   if (document.activeElement !== $('opt-black-name')) $('opt-black-name').value = s.blackName;
   document.querySelectorAll('.segmented [data-color]').forEach((b) => {
@@ -127,7 +130,7 @@ function refreshHome() {
     } catch {
       /* ignore */
     }
-    $('btn-resume').textContent = `Resume ${saved.opponent === 'online' ? 'online ' : ''}game (move ${Math.floor(n.history().length / 2) + 1})`;
+    $('btn-resume').textContent = L(`Resume ${saved.opponent === 'online' ? 'online ' : ''}game (move ${Math.floor(n.history().length / 2) + 1})`, `${saved.opponent === 'online' ? 'Online-Partie' : 'Partie'} fortsetzen (Zug ${Math.floor(n.history().length / 2) + 1})`);
   }
   renderGamesList();
 }
@@ -173,7 +176,7 @@ function refreshVoices() {
   sel.value = app.speaker.voice?.voiceURI || '';
   // (An older cached page has no Settings section: hide the field itself.)
   ($('voice-settings') || sel.closest('.voice-field')).hidden = !voices.length;
-  const natural = (v) => !!v && /premium|enhanced/i.test(`${v.voiceURI} ${v.name}`);
+  const natural = (v) => !!v && /premium|enhanced|erweitert/i.test(`${v.voiceURI} ${v.name}`);
   $('voice-tip').hidden = !voices.length || natural(app.speaker.voice) || voices.some((v) => natural(v) && inVoiceLang(v));
 }
 app.speaker.addEventListener('voices', refreshVoices);
@@ -183,11 +186,11 @@ $('opt-voice').addEventListener('change', (e) => {
   app.speaker.setVoice(e.target.value);
   saveSettings();
   app.speaker.unlock();
-  app.speaker.say('Knight, G 1 to F 3.');
+  app.speaker.say(L('Knight, G 1 to F 3.', 'Springer von G 1 nach F 3.'));
 });
 $('btn-voice-test').addEventListener('click', () => {
   app.speaker.unlock();
-  app.speaker.say('Knight, G 1 to F 3. Check.');
+  app.speaker.say(L('Knight, G 1 to F 3. Check.', 'Springer von G 1 nach F 3, Schach.'));
 });
 $('btn-start-camera').addEventListener('click', () => {
   if (app.settings.opponent === 'online') startOnline();
@@ -214,7 +217,7 @@ async function startOnline() {
   app.speaker.unlock(); // (while the tap still counts as one)
   let color = app.settings.playAs;
   if (color === 'random') color = Math.random() < 0.5 ? 'w' : 'b';
-  const made = await askRelay($('btn-start-camera'), 'Starting…', () => createRoom(relay, { color, name: app.settings.myName.trim() }));
+  const made = await askRelay($('btn-start-camera'), L('Starting…', 'Wird gestartet …'), () => createRoom(relay, { color, name: app.settings.myName.trim() }));
   if (!made) return;
   app.online = { code: made.code, seat: made.seat, color: made.color, names: made.names, host: true };
   openRoom(app.online);
@@ -226,7 +229,7 @@ async function joinOnline() {
   app.speaker.unlock();
   const code = normalCode($('opt-join-code').value);
   if (!code) {
-    homeError('Type the 6-character code your opponent sent, like QX7-K2M.');
+    homeError(L('Type the 6-character code your opponent sent, like QX7-K2M.', 'Gib den 6-stelligen Code deines Gegners ein, zum Beispiel QX7-K2M.'));
     return;
   }
   const kind = SIMULATOR ? 'simulator' : 'camera';
@@ -237,7 +240,7 @@ async function joinOnline() {
     startSetup(kind, saved);
     return;
   }
-  const joined = await askRelay($('btn-join'), 'Joining…', () => joinRoom(relay, code, { name: app.settings.myName.trim() }));
+  const joined = await askRelay($('btn-join'), L('Joining…', 'Beitreten …'), () => joinRoom(relay, code, { name: app.settings.myName.trim() }));
   if (!joined) return;
   app.online = { code, seat: joined.seat, color: joined.color, names: joined.names, host: false };
   openRoom(app.online);
@@ -295,10 +298,10 @@ function closeRoom() {
 /** Send the join link: the share sheet where there is one, else copy it. */
 async function shareCode(code, button) {
   const url = joinLink(code);
-  const text = `Play chess with me on KnightVision, each at our own board. Game code ${showCode(code)}`;
+  const text = L(`Play chess with me on KnightVision, each at our own board. Game code ${showCode(code)}`, `Spiel mit mir Schach auf KnightVision, jeder an seinem eigenen Brett. Partie-Code ${showCode(code)}`);
   if (navigator.share) {
     try {
-      await navigator.share({ title: 'KnightVision game', text, url });
+      await navigator.share({ title: L('KnightVision game', 'KnightVision-Partie'), text, url });
       return;
     } catch (err) {
       if (err?.name === 'AbortError') return;
@@ -307,10 +310,10 @@ async function shareCode(code, button) {
   try {
     await navigator.clipboard.writeText(`${text}: ${url}`);
     const was = button.textContent;
-    button.textContent = 'Link copied';
+    button.textContent = L('Link copied', 'Link kopiert');
     setTimeout(() => (button.textContent = was), 2000);
   } catch {
-    window.prompt('Send your opponent this link:', url);
+    window.prompt(L('Send your opponent this link:', 'Schick deinem Gegner diesen Link:'), url);
   }
 }
 
@@ -336,14 +339,14 @@ function renderOnline() {
   if (!info) return;
   const st = app.room?.state;
   const them = info.color === 'w' ? 'b' : 'w';
-  const side = info.color === 'w' ? 'White' : 'Black';
+  const side = L(info.color === 'w' ? 'White' : 'Black', deSide(info.color));
   const name = st?.names?.[them];
   let text;
   if (app.roomGone) text = app.roomGone;
-  else if (!st) text = `Online game ${showCode(info.code)}. Connecting…`;
-  else if (!st.joined[them]) text = `Online game ${showCode(info.code)}: you play ${side}. Send your opponent the code.`;
-  else if (!app.room.connected) text = `You play ${side}${name ? ` against ${name}` : ''}. Not connected: reconnecting…`;
-  else text = `You play ${side} against ${name || 'your opponent'}${st.present[them] ? '.' : ', who isn’t connected right now.'}`;
+  else if (!st) text = L(`Online game ${showCode(info.code)}. Connecting…`, `Online-Partie ${showCode(info.code)}. Verbinden …`);
+  else if (!st.joined[them]) text = L(`Online game ${showCode(info.code)}: you play ${side}. Send your opponent the code.`, `Online-Partie ${showCode(info.code)}: Du spielst ${side}. Schick deinem Gegner den Code.`);
+  else if (!app.room.connected) text = L(`You play ${side}${name ? ` against ${name}` : ''}. Not connected: reconnecting…`, `Du spielst ${side}${name ? ` gegen ${name}` : ''}. Keine Verbindung, neuer Versuch …`);
+  else text = L(`You play ${side} against ${name || 'your opponent'}${st.present[them] ? '.' : ', who isn’t connected right now.'}`, `Du spielst ${side} gegen ${name || 'deinen Gegner'}${st.present[them] ? '.' : ' (gerade nicht verbunden).'}`);
   const share = !!st && !st.joined[them] && !app.roomGone;
   $('online-text').textContent = $('cal-online-text').textContent = text;
   $('btn-online-share').hidden = $('btn-cal-online-share').hidden = !share;
@@ -354,11 +357,11 @@ function renderOnline() {
   const draw = offer.kind === 'draw';
   const last = draw || mine ? null : g.pending?.color === them ? g.pending.san : g.chess.history({ verbose: true }).filter((m) => m.color === them).at(-1)?.san;
   $('offer-text').textContent = mine
-    ? draw ? 'Draw offered. Waiting for your opponent’s answer…' : 'Asked your opponent to take back your last move…'
-    : draw ? 'Your opponent offers a draw.' : `Your opponent asks to take back their last move${last ? ` (${last})` : ''}.`;
+    ? draw ? L('Draw offered. Waiting for your opponent’s answer…', 'Remis angeboten. Warten auf die Antwort deines Gegners …') : L('Asked your opponent to take back your last move…', 'Dein Gegner wurde gefragt, ob du deinen letzten Zug zurücknehmen darfst …')
+    : draw ? L('Your opponent offers a draw.', 'Dein Gegner bietet Remis an.') : L(`Your opponent asks to take back their last move${last ? ` (${last})` : ''}.`, `Dein Gegner möchte seinen letzten Zug zurücknehmen${last ? ` (${showSan(last)})` : ''}.`);
   $('btn-offer-yes').hidden = mine;
-  $('btn-offer-yes').textContent = draw ? 'Accept draw' : 'Allow';
-  $('btn-offer-no').textContent = mine ? 'Withdraw' : draw ? 'Decline' : 'Don’t allow';
+  $('btn-offer-yes').textContent = draw ? L('Accept draw', 'Remis annehmen') : L('Allow', 'Erlauben');
+  $('btn-offer-no').textContent = mine ? L('Withdraw', 'Zurückziehen') : draw ? L('Decline', 'Ablehnen') : L('Don’t allow', 'Nicht erlauben');
   $('offer-banner').hidden = false;
 }
 
@@ -379,7 +382,7 @@ $('btn-offer-no').addEventListener('click', () => {
 // (Or the link was opened while the app was already on the screen.)
 function openedFromLink() {
   const code = codeFromHash();
-  if (!code) return;
+  if (!code || !ONLINE.relayUrl) return;
   history.replaceState(null, '', location.pathname + location.search);
   if (app.screen !== 'home') return;
   app.settings.opponent = 'online';
@@ -390,7 +393,7 @@ function openedFromLink() {
   join.classList.add('invited');
   const opponentField = $('lbl-opponent').closest('.field');
   opponentField.after(join);
-  $('join-label').textContent = 'You’ve been sent a game. Tap Join, then set up your board and camera.';
+  $('join-label').textContent = L('You’ve been sent a game. Tap Join, then set up your board and camera.', 'Du wurdest zu einer Partie eingeladen. Tippe auf „Beitreten“ und richte dann Brett und Kamera ein.');
   $('btn-join').classList.add('primary');
   join.insertBefore($('opt-my-name').closest('.field'), join.querySelector('.join-row')); // (their name goes with joining too)
   $('or-own').hidden = false;
@@ -407,12 +410,12 @@ function renderGamesList() {
     const li = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
-    const date = new Date(g.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    const date = new Date(g.date).toLocaleDateString(L(undefined, 'de-DE'), { month: 'short', day: 'numeric', year: 'numeric' });
     btn.innerHTML = `<span><span class="names"></span><br><span class="muted small"></span></span><span class="result"></span>`;
-    btn.querySelector('.names').textContent = `${g.white} vs ${g.black}`;
-    btn.querySelector('.muted').textContent = `${date} · ${g.moves} plies · ${g.reason}`;
+    btn.querySelector('.names').textContent = `${showPlayer(g.white)} ${L('vs', 'gegen')} ${showPlayer(g.black)}`;
+    btn.querySelector('.muted').textContent = `${date} · ${g.moves} ${L('plies', g.moves === 1 ? 'Halbzug' : 'Halbzüge')} · ${g.reason}`;
     btn.querySelector('.result').textContent = g.result;
-    btn.addEventListener('click', () => openPgn({ title: `${g.white} vs ${g.black}`, reason: `${date} · ${g.result}`, pgn: g.pgn, id: g.id }));
+    btn.addEventListener('click', () => openPgn({ title: `${showPlayer(g.white)} ${L('vs', 'gegen')} ${showPlayer(g.black)}`, reason: `${date} · ${g.result}`, pgn: g.pgn, id: g.id }));
     li.appendChild(btn);
     list.appendChild(li);
   }
@@ -454,8 +457,8 @@ async function startSetup(kind, resume) {
     console.error(err);
     const denied = err?.name === 'NotAllowedError';
     $('home-error').textContent = denied
-      ? 'Camera access was blocked. Allow camera access for this site in your browser settings, then try again.'
-      : `Couldn't start the camera: ${err?.message || err}`;
+      ? L('Camera access was blocked. Allow camera access for this site in your browser settings, then try again.', 'Der Kamerazugriff wurde blockiert. Erlaube ihn für diese Seite in den Browser-Einstellungen und versuche es noch einmal.')
+      : L(`Couldn't start the camera: ${err?.message || err}`, `Die Kamera konnte nicht gestartet werden: ${err?.message || err}`);
     $('home-error').hidden = false;
     return;
   }
@@ -495,7 +498,7 @@ function enterCalibration() {
   applyCorners(corners);
   app.cornerNote = '';
   startAutoFind({ delay: 700 }); // let the camera's exposure settle first
-  $('btn-cal-done').textContent = midGame ? 'Continue game' : 'Start game';
+  $('btn-cal-done').textContent = midGame ? L('Continue game', 'Weiterspielen') : L('Start game', 'Partie starten');
   renderOnline();
   $('cal-board').hidden = !midGame;
   if (midGame) {
@@ -504,12 +507,12 @@ function enterCalibration() {
     calBoard.setOrientation(color);
     calBoard.render({ fen });
     $('cal-instructions').textContent =
-      'Make sure the pieces match the board below. If the grid doesn’t line up with the squares, tap Find board or drag the four markers onto the corners of the 8×8 squares.';
-    setCalStatus('Looking for the board…');
+      L('Make sure the pieces match the board below. If the grid doesn’t line up with the squares, tap Find board or drag the four markers onto the corners of the 8×8 squares.', 'Die Figuren müssen so stehen wie auf dem Brett unten. Wenn das Gitter nicht auf den Feldern liegt, tippe auf „Brett suchen“ oder zieh die vier Markierungen auf die Ecken der 8×8 Felder.');
+    setCalStatus(L('Looking for the board…', 'Brett wird gesucht …'));
   } else {
     $('cal-instructions').textContent =
-      'Set up the pieces in the starting position. If the grid doesn’t line up with the squares, tap Find board or drag the four markers onto the corners of the 8×8 squares (not the border).';
-    setCalStatus('Looking for the board…');
+      L('Set up the pieces in the starting position. If the grid doesn’t line up with the squares, tap Find board or drag the four markers onto the corners of the 8×8 squares (not the border).', 'Stell die Figuren in der Grundstellung auf. Wenn das Gitter nicht auf den Feldern liegt, tippe auf „Brett suchen“ oder zieh die vier Markierungen auf die Ecken der 8×8 Felder (nicht auf den Rand).');
+    setCalStatus(L('Looking for the board…', 'Brett wird gesucht …'));
   }
   startLoop();
 }
@@ -559,11 +562,11 @@ async function refreshCameraControls() {
 }
 
 $('opt-camera').addEventListener('change', async (e) => {
-  setCalStatus('Switching camera…');
+  setCalStatus(L('Switching camera…', 'Kamera wird gewechselt …'));
   try {
     await app.source.switchTo(e.target.value);
   } catch (err) {
-    setCalStatus(`Couldn't switch to that camera: ${err?.message || err}`, 'warn');
+    setCalStatus(L(`Couldn't switch to that camera: ${err?.message || err}`, `Diese Kamera konnte nicht gestartet werden: ${err?.message || err}`), 'warn');
     refreshCameraControls();
     return;
   }
@@ -658,7 +661,7 @@ function startAutoFind({ manual = false, delay = 0 } = {}) {
     position: fen && !app.manualRotation ? (rotation) => positionCells(fen, rotation) : null,
   });
   app.autoFind = { manual, at: performance.now() + delay, search };
-  setCalStatus('Looking for the board…');
+  setCalStatus(L('Looking for the board…', 'Brett wird gesucht …'));
 }
 
 function autoFindStep() {
@@ -674,10 +677,10 @@ function finishAutoFind(res, sure) {
   if (!res) {
     setCalStatus(
       midGame
-        ? "Couldn't find the board. Make sure all of it is in view and the pieces match the board below, then tap Find board, or drag the four markers onto the corners of the 8×8 squares."
+        ? L("Couldn't find the board. Make sure all of it is in view and the pieces match the board below, then tap Find board, or drag the four markers onto the corners of the 8×8 squares.", 'Brett nicht gefunden. Es muss ganz im Bild sein und die Figuren müssen so stehen wie unten. Tippe dann auf „Brett suchen“ oder zieh die vier Markierungen auf die Ecken der 8×8 Felder.')
         : manual
-          ? "Couldn't find the board. Make sure all of it is in view and evenly lit, or drag the four markers onto its corners."
-          : "Couldn't find the board automatically. Drag the four markers onto the corners of the 8×8 squares, or tap Find board to try again.",
+          ? L("Couldn't find the board. Make sure all of it is in view and evenly lit, or drag the four markers onto its corners.", 'Brett nicht gefunden. Es muss ganz im Bild und gleichmäßig beleuchtet sein. Oder zieh die vier Markierungen auf seine Ecken.')
+          : L("Couldn't find the board automatically. Drag the four markers onto the corners of the 8×8 squares, or tap Find board to try again.", 'Das Brett wurde nicht automatisch gefunden. Zieh die vier Markierungen auf die Ecken der 8×8 Felder oder tippe noch einmal auf „Brett suchen“.'),
       'warn',
     );
     return;
@@ -685,11 +688,11 @@ function finishAutoFind(res, sure) {
   if (res.rotation !== null && res.rotation !== undefined && !app.manualRotation) app.rotation = res.rotation;
   applyCorners(res.corners);
   if (!midGame) app.manualRotation = false;
-  app.cornerNote = sure ? '' : ' Not completely sure about the board: check the grid lines up with the squares.';
+  app.cornerNote = sure ? '' : L(' Not completely sure about the board: check the grid lines up with the squares.', ' Nicht ganz sicher: Prüfe, ob das Gitter auf den Feldern liegt.');
   if (midGame) {
-    setCalStatus(`Board found. White is ${SIDE_NAME[app.rotation]} (white line); use Rotate if that's wrong.${app.cornerNote}`, sure ? 'ok' : 'warn');
+    setCalStatus(L(`Board found. White is ${SIDE_NAME[app.rotation]} (white line); use Rotate if that's wrong.${app.cornerNote}`, `Brett gefunden. Weiß ist ${SIDE_NAME[app.rotation]} (weiße Linie). Falls das nicht stimmt, tippe auf „Brett drehen“.${app.cornerNote}`), sure ? 'ok' : 'warn');
   } else {
-    setCalStatus(`Board found. Checking the starting position…${app.cornerNote}`, sure ? 'ok' : 'warn');
+    setCalStatus(L(`Board found. Checking the starting position…${app.cornerNote}`, `Brett gefunden. Grundstellung wird geprüft …${app.cornerNote}`), sure ? 'ok' : 'warn');
   }
 }
 
@@ -707,7 +710,7 @@ function calibrationTick(features) {
   }
   const corners = viewport.corners;
   if (!isConvexQuad(corners) || minSideLength(corners) < 60) {
-    setCalStatus('The markers need to form a four-sided shape around the board.', 'warn');
+    setCalStatus(L('The markers need to form a four-sided shape around the board.', 'Die Markierungen müssen ein Viereck um das Brett bilden.'), 'warn');
     return;
   }
   if (app.manualRotation) return;
@@ -721,12 +724,12 @@ function calibrationTick(features) {
     viewport.rotation = m.rotation;
     if (m.separation > 1.5) {
       setCalStatus(
-        `Game position found. White is ${SIDE_NAME[m.rotation]} (white line). Use Rotate if that's wrong.${app.cornerNote}`,
+        L(`Game position found. White is ${SIDE_NAME[m.rotation]} (white line). Use Rotate if that's wrong.${app.cornerNote}`, `Stellung erkannt. Weiß ist ${SIDE_NAME[m.rotation]} (weiße Linie). Falls das nicht stimmt, tippe auf „Brett drehen“.${app.cornerNote}`),
         app.cornerNote ? 'warn' : 'ok',
       );
     } else {
       setCalStatus(
-        "Can't see the game's position yet. Check the markers are on the board's corners and the pieces match the board below.",
+        L("Can't see the game's position yet. Check the markers are on the board's corners and the pieces match the board below.", 'Die Stellung ist noch nicht zu erkennen. Prüfe, ob die Markierungen auf den Brettecken liegen und die Figuren so stehen wie unten.'),
         'warn',
       );
     }
@@ -737,12 +740,12 @@ function calibrationTick(features) {
   viewport.rotation = o.rotation;
   if (o.looksLikeStart) {
     setCalStatus(
-      `Starting position found. White is ${SIDE_NAME[o.rotation]} (white line). Use Rotate if that's wrong.${app.cornerNote}`,
+      L(`Starting position found. White is ${SIDE_NAME[o.rotation]} (white line). Use Rotate if that's wrong.${app.cornerNote}`, `Grundstellung erkannt. Weiß ist ${SIDE_NAME[o.rotation]} (weiße Linie). Falls das nicht stimmt, tippe auf „Brett drehen“.${app.cornerNote}`),
       app.cornerNote ? 'warn' : 'ok',
     );
   } else {
     setCalStatus(
-      "Can't see a clear starting position yet. Check the markers are on the board's corners, the lighting is even, and all 32 pieces are set up.",
+      L("Can't see a clear starting position yet. Check the markers are on the board's corners, the lighting is even, and all 32 pieces are set up.", 'Die Grundstellung ist noch nicht klar zu erkennen. Prüfe, ob die Markierungen auf den Brettecken liegen, das Licht gleichmäßig ist und alle 32 Figuren stehen.'),
       'warn',
     );
   }
@@ -752,7 +755,7 @@ $('btn-cal-rotate').addEventListener('click', () => {
   app.rotation = (app.rotation + 1) % 4;
   viewport.rotation = app.rotation;
   app.manualRotation = true;
-  setCalStatus(`White is now ${SIDE_NAME[app.rotation]} (white line).`, 'ok');
+  setCalStatus(L(`White is now ${SIDE_NAME[app.rotation]} (white line).`, `Weiß ist jetzt ${SIDE_NAME[app.rotation]} (weiße Linie).`), 'ok');
 });
 
 $('btn-cal-find').addEventListener('click', () => startAutoFind({ manual: true }));
@@ -762,7 +765,7 @@ $('btn-cal-done').addEventListener('click', finishCalibration);
 async function finishCalibration() {
   const corners = viewport.corners;
   if (!isConvexQuad(corners) || minSideLength(corners) < 60) {
-    setCalStatus('Drag the markers onto the four corners of the board first.', 'warn');
+    setCalStatus(L('Drag the markers onto the four corners of the board first.', 'Zieh zuerst die Markierungen auf die vier Ecken des Bretts.'), 'warn');
     return;
   }
   // Wait (briefly) for a still frame to use as the starting reference.
@@ -783,7 +786,7 @@ async function finishCalibration() {
     const ok = app.game.resume(app.resuming, { announceOwnMoves: app.settings.announceOwnMoves });
     app.resuming = null;
     if (!ok) {
-      setCalStatus("That saved game couldn't be loaded.", 'warn');
+      setCalStatus(L("That saved game couldn't be loaded.", 'Die gespeicherte Partie konnte nicht geladen werden.'), 'warn');
       return;
     }
     if (app.game.isOnline) app.game.attachRoom(app.room);
@@ -799,13 +802,13 @@ function beginNewGame() {
   if (app.online) {
     const online = app.online;
     app.online = null;
-    app.speaker.say(`New online game. You play ${online.color === 'w' ? 'white' : 'black'}.`);
+    app.speaker.say(L(`New online game. You play ${online.color === 'w' ? 'white' : 'black'}.`, `Neue Online-Partie. Du spielst ${deSide(online.color)}.`));
     app.game.start({ opponent: 'online', playerColor: online.color, announceOwnMoves: app.settings.announceOwnMoves, online });
     app.game.attachRoom(app.room);
     return;
   }
   if (app.settings.opponent === 'person') {
-    app.speaker.say('New game. White to move.');
+    app.speaker.say(L('New game. White to move.', 'Neue Partie. Weiß ist am Zug.'));
     app.game.start({
       opponent: 'person',
       whiteName: app.settings.whiteName,
@@ -815,7 +818,7 @@ function beginNewGame() {
   } else {
     let color = app.settings.playAs;
     if (color === 'random') color = Math.random() < 0.5 ? 'w' : 'b';
-    app.speaker.say(`New game. You play ${color === 'w' ? 'white' : 'black'}.`);
+    app.speaker.say(L(`New game. You play ${color === 'w' ? 'white' : 'black'}.`, `Neue Partie. Du spielst ${deSide(color)}.`));
     app.game.start({ playerColor: color, level: app.settings.level, announceOwnMoves: app.settings.announceOwnMoves });
   }
 }
@@ -866,7 +869,7 @@ function ensureGame() {
     renderGamesList();
     // (Online, the next game is started from the home screen, with a new code.)
     const online = app.game.isOnline;
-    openPgn({ title: 'Game over', reason: `${e.detail.reason} (${e.detail.result})`, pgn: e.detail.pgn, finished: !online });
+    openPgn({ title: L('Game over', 'Partie beendet'), reason: `${e.detail.reason} (${e.detail.result})`, pgn: e.detail.pgn, finished: !online });
     if (online) {
       renderOnline();
       setTimeout(() => {
@@ -911,16 +914,16 @@ function renderGame() {
   for (let i = 0; i < s.history.length; i += 2) {
     const li = document.createElement('li');
     li.innerHTML = `<span class="ply"></span><span class="ply"></span>`;
-    li.children[0].textContent = s.history[i].san;
-    if (s.history[i + 1]) li.children[1].textContent = s.history[i + 1].san;
+    li.children[0].textContent = showSan(s.history[i].san);
+    if (s.history[i + 1]) li.children[1].textContent = showSan(s.history[i + 1].san);
     list.appendChild(li);
   }
   list.scrollTop = list.scrollHeight;
   $('sync-banner').hidden = s.phase !== 'sync';
   $('result-banner').hidden = s.phase !== 'confirm';
-  if (s.phase === 'confirm') $('result-text').textContent = `Kings in the centre: ${g.resultText(g.proposal.result)}`;
+  if (s.phase === 'confirm') $('result-text').textContent = L(`Kings in the centre: ${g.resultText(g.proposal.result)}`, `Könige in der Mitte: ${g.resultText(g.proposal.result)}`);
   $('execute-banner').hidden = s.phase !== 'execute';
-  $('execute-text').textContent = `Waiting for you to make ${g.them}’s move…`;
+  $('execute-text').textContent = L(`Waiting for you to make ${g.them}’s move…`, `Führe jetzt den Zug ${g.ofThem} auf dem Brett aus …`);
   // Choices belong to one position and phase; drop them once either moves on.
   if ((s.phase !== 'human' && s.phase !== 'execute') || (app.candidates && app.candidates.fen !== s.fen)) {
     // (An undone-move case waits for the move that's actually played next.)
@@ -932,13 +935,13 @@ function renderGame() {
   $('btn-undo').disabled = s.phase === 'over' || (!s.history.length && !s.pending);
   $('btn-resign').disabled = s.phase === 'over';
   const resign = $('btn-resign');
-  resign.querySelector('.label').textContent = g.vsComputer && !g.isOnline ? 'Resign' : 'End game';
+  resign.querySelector('.label').textContent = g.vsComputer && !g.isOnline ? L('Resign', 'Aufgeben') : L('End game', 'Beenden');
   resign.dataset.tip = resign.title = g.isOnline
-    ? 'Resign or offer a draw (asks first)'
-    : g.vsComputer ? 'Resign this game (asks first)' : 'Record a win, loss or draw (asks first)';
+    ? L('Resign or offer a draw (asks first)', 'Aufgeben oder Remis anbieten (mit Rückfrage)')
+    : g.vsComputer ? L('Resign this game (asks first)', 'Diese Partie aufgeben (mit Rückfrage)') : L('Record a win, loss or draw (asks first)', 'Sieg, Niederlage oder Remis eintragen (mit Rückfrage)');
   const undo = $('btn-undo');
-  undo.querySelector('.label').textContent = g.isOnline ? 'Take back' : 'Undo move';
-  undo.dataset.tip = undo.title = g.isOnline ? 'Ask your opponent to take back your last move' : 'Take back the last move';
+  undo.querySelector('.label').textContent = g.isOnline ? L('Take back', 'Zurücknehmen') : L('Undo move', 'Zug zurück');
+  undo.dataset.tip = undo.title = g.isOnline ? L('Ask your opponent to take back your last move', 'Deinen Gegner fragen, ob du den letzten Zug zurücknehmen darfst') : L('Take back the last move', 'Den letzten Zug zurücknehmen');
   renderOnline();
 }
 
@@ -1062,7 +1065,7 @@ $('btn-check-share').addEventListener('click', () => {
   settingsStore.save(app.settings);
   applyTuningSettings();
   recordSelfCheck();
-  $('check-text').textContent += ' Thanks: photos of this set will be shared.';
+  $('check-text').textContent += L(' Thanks: photos of this set will be shared.', ' Danke, Fotos von diesen Figuren werden geteilt.');
   refreshSelfCheckShare();
 });
 
@@ -1240,7 +1243,7 @@ function showCandidates(candidates, detail = null, { outOfTurn = null, unexplain
     // Only act on choices that still fit the current position.
     if (!app.candidates || app.candidates.fen !== g.chess.fen() || !g.watching) {
       hideCandidates();
-      setStatus('That choice is out of date. Check the board and try again.', 'warn');
+      setStatus(L('That choice is out of date. Check the board and try again.', 'Diese Auswahl ist nicht mehr aktuell. Prüfe das Brett und versuche es noch einmal.'), 'warn');
       return;
     }
     resolveTuning(outcome);
@@ -1249,7 +1252,7 @@ function showCandidates(candidates, detail = null, { outOfTurn = null, unexplain
       await action();
     } catch (err) {
       console.error(err);
-      setStatus("Couldn't play that move. Use Enter move to put it in by hand.", 'warn');
+      setStatus(L("Couldn't play that move. Use Enter move to put it in by hand.", 'Der Zug ging nicht. Gib ihn mit „Zug eingeben“ von Hand ein.'), 'warn');
     }
   };
   for (const c of list) {
@@ -1257,11 +1260,11 @@ function showCandidates(candidates, detail = null, { outOfTurn = null, unexplain
     b.type = 'button';
     if (c.signal) {
       // Kings in the centre, but the camera wasn't sure.
-      b.textContent = `End game: ${g.resultText(c.signal)}`;
+      b.textContent = L(`End game: ${g.resultText(c.signal)}`, `Partie beenden: ${g.resultText(c.signal)}`);
       b.addEventListener('click', choose({ how: 'picked', move: `result ${c.signal}` }, async () => g.proposeResult(c.signal)));
     } else {
       const moves = c.options[0];
-      b.textContent = moves.map((m) => (c.options.length > 1 ? `${m.from}→${m.to} (promotion)` : m.san)).join(', then ');
+      b.textContent = moves.map((m) => (c.options.length > 1 ? `${m.from}→${m.to} (${L('promotion', 'Umwandlung')})` : showSan(m.san))).join(L(', then ', ', dann '));
       b.addEventListener(
         'click',
         choose({ how: 'picked', move: c.key }, async () => {
@@ -1273,21 +1276,21 @@ function showCandidates(candidates, detail = null, { outOfTurn = null, unexplain
   }
   const none = document.createElement('button');
   none.type = 'button';
-  none.textContent = 'None of these';
+  none.textContent = L('None of these', 'Keiner davon');
   none.addEventListener('click', () => {
     resolveTuning({ how: 'none-of-these' });
     hideCandidates();
     // Let the player show which move it was on the on-screen board.
     setEnterMode(true);
-    setStatus('Tap the piece that moved on the board below, then where it went. Or put the pieces back.', 'action');
+    setStatus(L('Tap the piece that moved on the board below, then where it went. Or put the pieces back.', 'Tippe unten auf die Figur, die gezogen wurde, und dann auf ihr Zielfeld. Oder stell die Figuren zurück.'), 'action');
   });
   box.appendChild(none);
   app.candidates = { key, fen, mode };
-  $('candidates-title').textContent = mode === 'unsure' ? 'Which move was that?' : 'Or was it one of these?';
+  $('candidates-title').textContent = mode === 'unsure' ? L('Which move was that?', 'Welcher Zug war das?') : L('Or was it one of these?', 'Oder war es einer von diesen?');
   $('candidates').hidden = false;
   if (!shown || prevMode !== mode) {
     // (A move out of turn or an illegal board has already been announced.)
-    if (mode === 'unsure') app.speaker.say("I'm not sure which move that was.");
+    if (mode === 'unsure') app.speaker.say(L("I'm not sure which move that was.", 'Ich bin nicht sicher, welcher Zug das war.'));
     if (tuning.enabled) {
       app.tuningCase = tuning.record(
         mode,
@@ -1417,7 +1420,7 @@ $('btn-resign').addEventListener('click', () => {
   const g = app.game;
   if (!g || g.phase === 'over') return;
   if (g.vsComputer && !g.isOnline) {
-    if (confirm('Resign this game?')) g.resign();
+    if (confirm(L('Resign this game?', 'Diese Partie aufgeben?'))) g.resign();
     return;
   }
   const dlg = $('dlg-end');
@@ -1443,7 +1446,7 @@ function setEnterMode(on) {
   app.selected = null;
   app.targets = [];
   $('btn-enter').setAttribute('aria-pressed', String(on));
-  if (on) setStatus('Tap the piece that moved, then where it went.', 'action');
+  if (on) setStatus(L('Tap the piece that moved, then where it went.', 'Tippe auf die Figur, die gezogen wurde, und dann auf ihr Zielfeld.'), 'action');
   renderGame();
 }
 
@@ -1451,7 +1454,7 @@ async function onBoardTap(sq) {
   const g = app.game;
   if (!g) return;
   if (!app.enterMode) {
-    if (g.watching) setStatus('To put a move in by hand, tap Enter move first.', 'info');
+    if (g.watching) setStatus(L('To put a move in by hand, tap Enter move first.', 'Um einen Zug von Hand einzugeben, tippe zuerst auf „Zug eingeben“.'), 'info');
     return;
   }
   if (g.phase !== 'human' && g.phase !== 'execute') return;
@@ -1461,25 +1464,25 @@ async function onBoardTap(sq) {
   const trySelect = () => {
     const piece = g.chess.get(sq);
     if (!piece) {
-      setStatus('Tap the piece that moved first.', 'action');
+      setStatus(L('Tap the piece that moved first.', 'Tippe zuerst auf die Figur, die gezogen wurde.'), 'action');
       return false;
     }
     if (piece.color !== turn) {
-      setStatus(`It's ${whose} turn: tap one of those pieces. (Use Undo if a move went wrong.)`, 'warn');
+      setStatus(L(`It's ${whose} turn: tap one of those pieces. (Use Undo if a move went wrong.)`, `${g.vsComputer ? (turn === g.playerColor ? 'Du bist' : g.isOnline ? 'Dein Gegner ist' : 'Der Computer ist') : `${g.sideLabel(turn)} ist`} am Zug: Tippe auf eine Figur dieser Seite. (Falls ein Zug falsch war, nutze „Zug zurück“.)`), 'warn');
       return false;
     }
     if (g.phase === 'execute' && sq !== g.pending.from) {
-      setStatus(`Tap ${g.them}'s piece on ${g.pending.from}.`, 'warn');
+      setStatus(L(`Tap ${g.them}'s piece on ${g.pending.from}.`, `Tippe auf die Figur ${g.ofThem} auf ${g.pending.from}.`), 'warn');
       return false;
     }
     const moves = g.chess.moves({ square: sq, verbose: true });
     if (!moves.length) {
-      setStatus('That piece has no legal moves.', 'warn');
+      setStatus(L('That piece has no legal moves.', 'Diese Figur hat keinen erlaubten Zug.'), 'warn');
       return false;
     }
     app.selected = sq;
     app.targets = [...new Set(moves.map((m) => m.to))];
-    setStatus('Now tap the square it went to.', 'action');
+    setStatus(L('Now tap the square it went to.', 'Tippe jetzt auf das Zielfeld.'), 'action');
     renderGame();
     return true;
   };
@@ -1492,7 +1495,7 @@ async function onBoardTap(sq) {
     app.selected = null;
     app.targets = [];
     if (sq !== from) trySelect();
-    else setStatus('Tap the piece that moved, then where it went.', 'action');
+    else setStatus(L('Tap the piece that moved, then where it went.', 'Tippe auf die Figur, die gezogen wurde, und dann auf ihr Zielfeld.'), 'action');
     renderGame();
     return;
   }
@@ -1551,12 +1554,12 @@ $('btn-pgn-copy').addEventListener('click', async () => {
     $('pgn-text').select();
     document.execCommand('copy');
   }
-  $('btn-pgn-copy').textContent = 'Copied';
-  setTimeout(() => ($('btn-pgn-copy').textContent = 'Copy'), 1500);
+  $('btn-pgn-copy').textContent = L('Copied', 'Kopiert');
+  setTimeout(() => ($('btn-pgn-copy').textContent = L('Copy', 'Kopieren')), 1500);
 });
 
 $('btn-pgn-share').addEventListener('click', () => {
-  navigator.share?.({ title: `${APP_NAME} game`, text: pgnShown.pgn }).catch(() => {});
+  navigator.share?.({ title: L(`${APP_NAME} game`, `${APP_NAME}-Partie`), text: pgnShown.pgn }).catch(() => {});
 });
 
 $('btn-pgn-download').addEventListener('click', () => {
@@ -1574,7 +1577,7 @@ $('btn-pgn-lichess').addEventListener('click', () => {
 });
 
 $('btn-pgn-delete').addEventListener('click', () => {
-  if (!pgnShown?.id || !confirm('Delete this saved game? This cannot be undone.')) return;
+  if (!pgnShown?.id || !confirm(L('Delete this saved game? This cannot be undone.', 'Diese gespeicherte Partie löschen? Das lässt sich nicht rückgängig machen.'))) return;
   gameArchive.remove(pgnShown.id);
   renderGamesList();
   $('dlg-pgn').close();
@@ -1603,7 +1606,7 @@ function tick() {
     if (app.game && app.screen === 'game') {
       app.recalibrating = true;
       enterCalibration();
-      setCalStatus('The camera view changed (did the phone rotate?). Check the corners, then continue.', 'warn');
+      setCalStatus(L('The camera view changed (did the phone rotate?). Check the corners, then continue.', 'Das Kamerabild hat sich geändert (Handy gedreht?). Prüfe die Ecken und spiel dann weiter.'), 'warn');
     }
     return;
   }
@@ -1681,23 +1684,23 @@ function applyTuningSettings() {
 async function refreshTuningUi() {
   $('share-section').hidden = !SHARING.relayUrl;
   $('opt-share').checked = sharing();
-  $('share-id').textContent = contributorId() || '(not available)';
+  $('share-id').textContent = contributorId() || L('(not available)', '(nicht verfügbar)');
   $('opt-keep').checked = keeping();
   if (!SHARING.relayUrl || keeping()) $('keep-section').open = true;
   // (Open the store first: on start-up the count would otherwise read as nothing.)
   const st = await tuning.init().then(() => tuning.stats()).catch(() => ({ count: 0, bytes: 0, uploaded: 0 }));
   const mb = (b) => (b / 1e6).toFixed(1);
-  const moves = (n) => `${n} move${n === 1 ? '' : 's'}`;
-  const where = sharing() ? 'waiting to upload' : 'saved on this phone';
+  const moves = (n) => L(`${n} move${n === 1 ? '' : 's'}`, `${n} ${n === 1 ? 'Zug' : 'Züge'}`);
+  const where = sharing() ? L('waiting to upload', 'warten auf das Hochladen') : L('saved on this phone', 'auf diesem Handy gespeichert');
   $('tuning-stats').textContent = [
     st.count ? `${moves(st.count)} ${where} (${mb(st.bytes)} MB).` : '',
-    st.uploaded ? `${moves(st.uploaded)} shared so far. Thank you!` : '',
+    st.uploaded ? L(`${moves(st.uploaded)} shared so far. Thank you!`, `${moves(st.uploaded)} bisher geteilt. Danke!`) : '',
   ].join(' ').trim();
   $('btn-tuning-export').disabled = !st.count;
   $('btn-tuning-clear').disabled = !st.count;
-  const label = sharing() ? 'Sharing' : 'Saving photos';
+  const label = sharing() ? L('Sharing', 'Teilen an') : L('Saving photos', 'Fotos werden gespeichert');
   $('tuning-pill').hidden = !tuning.enabled;
-  $('tuning-pill').title = sharing() ? 'Sharing board photos' : 'Keeping board photos on this phone';
+  $('tuning-pill').title = sharing() ? L('Sharing board photos', 'Brettfotos werden geteilt') : L('Keeping board photos on this phone', 'Brettfotos werden auf diesem Handy gespeichert');
   $('tuning-pill').textContent = st.count ? `${label} · ${st.count}` : label;
 }
 
@@ -1722,7 +1725,7 @@ $('btn-tuning-export').addEventListener('click', async () => {
   const name = `knightvision-photos-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`;
   const file = new File([blob], name, { type: 'application/zip' });
   if (navigator.canShare?.({ files: [file] })) {
-    navigator.share({ files: [file], title: `${APP_NAME} board photos` }).catch(() => {});
+    navigator.share({ files: [file], title: L(`${APP_NAME} board photos`, `${APP_NAME}-Brettfotos`) }).catch(() => {});
   } else {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(file);
@@ -1732,7 +1735,7 @@ $('btn-tuning-export').addEventListener('click', async () => {
   }
 });
 $('btn-tuning-clear').addEventListener('click', async () => {
-  if (confirm('Delete the saved photos from this phone? This can’t be undone.')) await tuning.clear();
+  if (confirm(L('Delete the saved photos from this phone? This can’t be undone.', 'Die gespeicherten Fotos von diesem Handy löschen? Das lässt sich nicht rückgängig machen.'))) await tuning.clear();
 });
 
 // Upload anything waiting when the app comes back, goes online, or every minute.
@@ -1768,14 +1771,25 @@ document.addEventListener('visibilitychange', () => {
 
 app.engine.init().then((ok) => {
   const pill = $('engine-status');
-  pill.textContent = ok ? 'Stockfish ready' : 'Basic engine';
-  pill.title = ok ? 'Stockfish 19 (lite) is running on this device.' : 'Stockfish could not load; using a very simple built-in player.';
+  pill.textContent = ok ? L('Stockfish ready', 'Stockfish bereit') : L('Basic engine', 'Einfacher Gegner');
+  pill.title = ok ? L('Stockfish 19 (lite) is running on this device.', 'Stockfish 19 (lite) läuft auf diesem Gerät.') : L('Stockfish could not load; using a very simple built-in player.', 'Stockfish konnte nicht geladen werden. Es spielt ein sehr einfacher eingebauter Gegner.');
   pill.className = `pill ${ok ? 'ok' : 'warn'}`;
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// Language: changing it reloads the page.
+$('opt-language').value = chosenLanguage();
+$('opt-language').addEventListener('change', (e) => {
+  chooseLanguage(e.target.value);
+  location.replace(location.pathname); // (drops ?lang=, which would win)
+});
+
+// Without a relay (config.js) there's nobody to play online or send photos to.
+document.querySelector('[data-opponent="online"]').hidden = !ONLINE.relayUrl;
+$('tuning-settings').hidden = !SHARING.relayUrl;
 
 refreshHome();
 retireUploadToken();
